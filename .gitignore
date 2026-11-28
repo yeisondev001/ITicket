@@ -26,3 +26,18 @@ npm-debug.log*
 # Pruebas
 /test-results/
 /playwright-report/
+
+# Playwright
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+
+# Visual Studio
+/.vs/
+/supabase/config.toml
+/supabase/config.toml
+
+# Archivos que no van al repositorio
+full.zip
+deno.lock
+supabase/snippets/
