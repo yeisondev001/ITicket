@@ -7,6 +7,8 @@ const PRIORIDADES = ['P1', 'P2', 'P3', 'P4'] as const
 const SLA_HORAS = { P1: 1, P2: 4, P3: 24, P4: 72 } as const
 const UMBRAL_CONFIANZA = 0.75
 const MODELO = 'gemini-2.0-flash'
+const CATEGORIA_RESPALDO = 'otro'
+const PRIORIDAD_RESPALDO = 'P3'
 
 type Categoria = typeof CATEGORIAS[number]
 type Impacto = typeof IMPACTOS[number]
@@ -158,10 +160,20 @@ Deno.serve(async (request) => {
   const { data: categoriaSugerida } = categoriaNombre
     ? await admin.from('categorias').select('id').eq('nombre', categoriaNombre).maybeSingle()
     : { data: null }
-  const categoriaFinalId = categoriaManual?.id ?? categoriaSugerida?.id ?? null
+  // Plan B: si la IA no respondió o no dio una categoría que exista, el ticket
+  // va a "otro". Así el trigger de asignación automática siempre puede
+  // buscarle un técnico. El ticket queda marcado para revisión.
+  const { data: categoriaRespaldo } = !categoriaManual && !categoriaSugerida
+    ? await admin.from('categorias').select('id').eq('nombre', CATEGORIA_RESPALDO).maybeSingle()
+    : { data: null }
+  const categoriaFinalId = categoriaManual?.id ?? categoriaSugerida?.id ?? categoriaRespaldo?.id ?? null
   const aceptada = Boolean(clasificacion && clasificacion.confianza !== null && clasificacion.confianza >= UMBRAL_CONFIANZA)
   const completa = Boolean(clasificacion?.impacto && clasificacion?.urgencia)
-  const prioridad = completa && aceptada ? prioridadDe(clasificacion!.impacto!, clasificacion!.urgencia!, Boolean(servicio?.es_critico)) : null
+  // Plan B: sin prioridad de la IA, prioridad media (P3, o P2 si el servicio es
+  // crítico) para que el ticket tenga SLA igual.
+  const prioridad = completa && aceptada
+    ? prioridadDe(clasificacion!.impacto!, clasificacion!.urgencia!, Boolean(servicio?.es_critico))
+    : servicio?.es_critico ? 'P2' : PRIORIDAD_RESPALDO
   const ahora = new Date()
   const slaVenceEn = prioridad ? new Date(ahora.getTime() + SLA_HORAS[prioridad] * 60 * 60 * 1000).toISOString() : null
 
@@ -176,18 +188,18 @@ Deno.serve(async (request) => {
     urgencia: aceptada ? clasificacion?.urgencia : null,
     prioridad,
     sla_vence_en: slaVenceEn,
-    requiere_revision: !aceptada || Boolean(errorClasificacion),
-  }).select('*, categoria:categorias(id, nombre), servicio:servicios(id, nombre, es_critico), creador:perfiles!tickets_creado_por_fkey(id, nombre)').single()
+    requiere_revision: !aceptada || Boolean(errorClasificacion) || Boolean(categoriaRespaldo),
+  }).select('*, categoria:categorias(id, nombre), servicio:servicios(id, nombre, es_critico), creador:perfiles!tickets_creado_por_fkey(id, nombre), asignado:perfiles!tickets_asignado_a_fkey(id, nombre)').single()
 
   if (errorTicket || !ticket) return json({ error: errorTicket?.message ?? 'No se pudo crear el ticket' }, 500)
 
   const { error: errorHistorial } = await admin.from('clasificaciones_ia').insert({
     ticket_id: ticket.id,
     modelo: MODELO,
-    categoria_id: categoriaFinalId,
+    categoria_id: categoriaManual?.id ?? categoriaSugerida?.id ?? null,
     impacto: clasificacion?.impacto ?? null,
     urgencia: clasificacion?.urgencia ?? null,
-    prioridad,
+    prioridad: completa && aceptada ? prioridad : null,
     confianza: clasificacion?.confianza ?? null,
     explicacion: clasificacion?.explicacion ?? 'No fue posible clasificar automáticamente.',
     valida: aceptada && completa,
@@ -208,7 +220,7 @@ Deno.serve(async (request) => {
       categoria: ticket.categoria?.nombre ?? null,
       servicio: ticket.servicio ? { id: ticket.servicio.id, nombre: ticket.servicio.nombre, esCritico: ticket.servicio.es_critico } : null,
       creadoPor: ticket.creador ? { id: ticket.creador.id, nombre: ticket.creador.nombre } : null,
-      asignadoA: null,
+      asignadoA: ticket.asignado ? { id: ticket.asignado.id, nombre: ticket.asignado.nombre } : null,
       impacto: ticket.impacto,
       urgencia: ticket.urgencia,
       prioridad: ticket.prioridad,
