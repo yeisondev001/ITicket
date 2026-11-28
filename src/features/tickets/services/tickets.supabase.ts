@@ -120,14 +120,15 @@ export function crearServicioSupabase(db: SupabaseClient) {
   }
 
   async function tomarTicket(id: number, _tecnico: PersonaResumen): Promise<Ticket> {
-    const { data, error} = await db.rpc('tomar_ticket', {
-        p_ticket_id: id,
-    })
+    // La función revisa en la base que el ticket siga libre y sea de una
+    // categoría del técnico (public.tomar_ticket).
+    const { error } = await db.rpc('tomar_ticket', { p_ticket_id: id })
+    if (error) throw new ErrorDeDatos(error)
 
-    if (error) {
-        throw new ErrorDeDatos(error)
-    }
-
+    // tomar_ticket devuelve la fila sola; se vuelve a leer con creador,
+    // categoría y técnico asignado para mostrarlo completo.
+    const { data, error: errorLectura } = await db.from('tickets').select(COLUMNAS_TICKET).eq('id', id).single()
+    if (errorLectura) throw new ErrorDeDatos(errorLectura)
     return mapearTicket(data as unknown as FilaTicket)
   }
 

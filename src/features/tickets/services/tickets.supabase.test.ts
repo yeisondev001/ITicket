@@ -37,7 +37,12 @@ function clienteFalso(respuestas: Record<string, RespuestaFalsa>) {
     },
   }
 
-  return { db: { from, functions } as unknown as SupabaseClient, llamadas }
+  const rpc = async (...args: unknown[]) => {
+    llamadas.push({ tabla: 'rpc', metodo: 'rpc', args })
+    return respuestas.rpc ?? { data: null, error: null }
+  }
+
+  return { db: { from, functions, rpc } as unknown as SupabaseClient, llamadas }
 }
 
 const fila: FilaTicket = {
@@ -126,5 +131,24 @@ describe('servicio de tickets con Supabase', () => {
         { id: 't1', nombre: 'Starlyn' },
       ),
     ).rejects.toThrow('Tu rol no tiene permiso para hacer esta acción.')
+  })
+
+  it('toma el ticket con tomar_ticket y lo vuelve a leer completo', async () => {
+    const asignado = { id: 't1', nombre: 'Starlyn' }
+    const { db, llamadas } = clienteFalso({
+      tickets: { data: { ...fila, estado: 'asignado', asignado }, error: null },
+    })
+    const ticket = await crearServicioSupabase(db).tomarTicket(1, asignado)
+    expect(llamadas.find((l) => l.metodo === 'rpc')?.args).toEqual(['tomar_ticket', { p_ticket_id: 1 }])
+    expect(llamadas.find((l) => l.tabla === 'tickets' && l.metodo === 'eq')?.args).toEqual(['id', 1])
+    expect(ticket.asignadoA).toEqual(asignado)
+    expect(ticket.categoria).toBe('red')
+  })
+
+  it('si el ticket ya fue tomado muestra el mensaje de la base', async () => {
+    const mensaje = 'El ticket ya fue tomado o no pertenece a una categoría permitida'
+    const { db, llamadas } = clienteFalso({ rpc: { data: null, error: { code: 'P0001', message: mensaje } } })
+    await expect(crearServicioSupabase(db).tomarTicket(1, { id: 't1', nombre: 'Starlyn' })).rejects.toThrow(mensaje)
+    expect(llamadas.some((l) => l.tabla === 'tickets')).toBe(false)
   })
 })
