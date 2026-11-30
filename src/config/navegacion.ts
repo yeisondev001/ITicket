@@ -6,6 +6,7 @@ import {
   ListTodoIcon,
   SettingsIcon,
   TicketIcon,
+  UserCogIcon,
   UsersIcon,
   type LucideIcon,
 } from 'lucide-react'
@@ -30,6 +31,7 @@ export const NAVEGACION: ItemNavegacion[] = [
   { id: 'dashboard', etiqueta: 'Dashboard', ruta: '/dashboard', icono: ChartLineIcon, seccion: 'principal', roles: ['tecnico', 'supervisor', 'administrador'] },
   { id: 'reportes', etiqueta: 'Reportes', ruta: '/reportes', icono: FileChartColumnIcon, seccion: 'principal', roles: ['supervisor'] },
   { id: 'usuarios', etiqueta: 'Usuarios', ruta: '/usuarios', icono: UsersIcon, seccion: 'principal', roles: ['administrador'] },
+  { id: 'tecnicos', etiqueta: 'Técnicos', ruta: '/tecnicos', icono: UserCogIcon, seccion: 'principal', roles: ['administrador'] },
   { id: 'configuracion', etiqueta: 'Configuración', ruta: '/configuracion', icono: SettingsIcon, seccion: 'inferior', roles: ['administrador'] },
   { id: 'perfil', etiqueta: 'Perfil', ruta: '/perfil', icono: CircleUserIcon, seccion: 'inferior', roles: TODOS },
 ]
