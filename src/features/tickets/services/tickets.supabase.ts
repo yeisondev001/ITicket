@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ErrorDeDatos } from '@/lib/errores'
+import { COLUMNAS_BITACORA, type FilaBitacora } from '../lib/bitacora'
 import { armarActividad, COLUMNAS_CLASIFICACION_IA, COLUMNAS_TICKET, mapearTicket, mapearClasificacion, type FilaComentario, type FilaTicket, type FilaClasificacionIA } from '../lib/mapeo'
 import type {
   CategoriaNombre,
@@ -54,12 +55,24 @@ export function crearServicioSupabase(db: SupabaseClient) {
         throw new ErrorDeDatos(clasificacion.error)
     }
 
+    const bitacora = await db
+      .from('bitacora')
+      .select(COLUMNAS_BITACORA)
+      .eq('ticket_id', id)
+      .order('created_at')
+      .order('id')
+    if (bitacora.error) throw new ErrorDeDatos(bitacora.error)
+
     return {
       ticket,
 
       clasificacion: clasificacion.data ? mapearClasificacion(clasificacion.data as FilaClasificacionIA) : null, // la tabla clasificaciones_ia llega con la tarea #18
 
-      actividad: armarActividad(ticket, comentarios.data as unknown as FilaComentario[]),
+      actividad: armarActividad(
+        ticket,
+        comentarios.data as unknown as FilaComentario[],
+        bitacora.data as unknown as FilaBitacora[],
+      ),
     }
   }
 
