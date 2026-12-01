@@ -124,3 +124,10 @@ export interface NuevoTicketInput {
   servicioId: number | null
   categoria: CategoriaNombre | null
 }
+
+export interface CorreccionClasificacionInput {
+  categoria: CategoriaNombre
+  impacto: Impacto
+  urgencia: Urgencia
+  motivo: string
+}

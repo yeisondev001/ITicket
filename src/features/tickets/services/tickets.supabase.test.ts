@@ -151,4 +151,29 @@ describe('servicio de tickets con Supabase', () => {
     await expect(crearServicioSupabase(db).tomarTicket(1, { id: 't1', nombre: 'Starlyn' })).rejects.toThrow(mensaje)
     expect(llamadas.some((l) => l.tabla === 'tickets')).toBe(false)
   })
+
+  it('envía la corrección a la función segura de Supabase', async () => {
+      const { db, llamadas } = clienteFalso({
+        categorias: { data: { id: 5 }, error: null },
+        rpc: { data: null, error: null },
+      })
+
+      await crearServicioSupabase(db).corregirClasificacion(42, {
+        categoria: 'red',
+        impacto: 'alto',
+        urgencia: 'media',
+        motivo: 'Afecta a varios usuarios',
+      })
+
+      expect(llamadas.find((l) => l.metodo === 'rpc')?.args).toEqual([
+        'corregir_clasificacion',
+        {
+          p_ticket_id: 42,
+          p_categoria_id: 5,
+          p_impacto: 'alto',
+          p_urgencia: 'media',
+          p_motivo: 'Afecta a varios usuarios',
+        },
+      ])
+   })
 })

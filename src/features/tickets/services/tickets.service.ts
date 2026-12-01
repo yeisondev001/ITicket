@@ -7,10 +7,11 @@ import {
   SERVICIOS_MOCK,
   TICKETS_MOCK,
 } from '../data/tickets.mock'
-import { ESTADO_ETIQUETA } from '../lib/etiquetas'
+import { ESTADO_ETIQUETA, estaAbierto  } from '../lib/etiquetas'
 import type {
   ActividadTicket,
   CategoriaNombre,
+  CorreccionClasificacionInput,
   NuevoTicketInput,
   PersonaResumen,
   Ticket,
@@ -171,4 +172,44 @@ export async function eliminarTicket(id: number): Promise<void> {
   db.tickets = db.tickets.filter((t) => t.id !== id)
   db.clasificaciones = db.clasificaciones.filter((c) => c.ticketId !== id)
   db.actividad.delete(id)
+}
+
+export async function corregirClasificacion( id: number, correccion: CorreccionClasificacionInput, tecnico: PersonaResumen,
+): Promise<void> 
+{
+  if (remoto) return remoto.corregirClasificacion(id, correccion)
+
+  await esperar()
+  const ticket = buscar(id)
+
+  if (ticket.asignadoA?.id !== tecnico.id) {
+    throw new Error('El ticket no está asignado a este técnico.')
+  }
+  if (!estaAbierto(ticket.estado)) {
+    throw new Error('No se puede corregir un ticket resuelto o cerrado.')
+  }
+  if (correccion.motivo.trim().length < 3 || correccion.motivo.trim().length > 1000) {
+    throw new Error('El motivo debe tener entre 3 y 1000 caracteres.')
+  }
+
+  const prioridad = calcularPrioridad(correccion.impacto, correccion.urgencia, {
+    servicioCritico: ticket.servicio?.esCritico ?? false,
+  })
+
+  ticket.categoria = correccion.categoria
+  ticket.impacto = correccion.impacto
+  ticket.urgencia = correccion.urgencia
+  ticket.prioridad = prioridad
+  ticket.slaVenceEn = new Date(
+    new Date(ticket.createdAt).getTime() + SLA_HORAS[prioridad] * 3_600_000,
+  ).toISOString()
+  ticket.requiereRevision = false
+  ticket.updatedAt = ahoraIso()
+
+  registrar(id, {
+    tipo: 'clasificado',
+    autor: tecnico.nombre,
+    descripcion: 'corrigió la clasificación',
+    comentario: correccion.motivo.trim(),
+  })
 }

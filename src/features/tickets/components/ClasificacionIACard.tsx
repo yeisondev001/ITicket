@@ -1,18 +1,70 @@
+import { useState, type FormEvent } from 'react'
+import { NativeSelect } from '@/components/common/NativeSelect'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { SparklesIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { CATEGORIA_ETIQUETA } from '../lib/etiquetas'
-import type { ClasificacionIA } from '../types/ticket.types'
+import type {
+  CategoriaNombre,
+  ClasificacionIA,
+  CorreccionClasificacionInput,
+  Impacto,
+  Ticket,
+  Urgencia,
+} from '../types/ticket.types'
+import { CATEGORIAS, CATEGORIA_ETIQUETA } from '../lib/etiquetas'
 
-const NIVEL: Record<string, string> = { alto: 'Alto', medio: 'Medio', bajo: 'Bajo', alta: 'Alta', media: 'Media', baja: 'Baja' }
+const IMPACTOS: Impacto[] = ['alto', 'medio', 'bajo']
+const URGENCIAS: Urgencia[] = ['alta', 'media', 'baja']
+const NIVEL: Record<Impacto | Urgencia, string> = {
+  alto: 'Alto',
+  medio: 'Medio',
+  bajo: 'Bajo',
+  alta: 'Alta',
+  media: 'Media',
+  baja: 'Baja',
+}
 
 interface ClasificacionIACardProps {
   clasificacion: ClasificacionIA | null
-  requiereRevision: boolean
+  ticket: Pick<Ticket, 'categoria' | 'impacto' | 'urgencia' | 'prioridad' | 'requiereRevision'>
+  puedeCorregir: boolean
+  guardando: boolean
+  onCorregir: (correccion: CorreccionClasificacionInput) => Promise<boolean>
 }
 
 // Lo que propuso la IA se muestra aparte de los valores finales del ticket.
-export function ClasificacionIACard({ clasificacion, requiereRevision }: ClasificacionIACardProps) {
+export function ClasificacionIACard({
+      clasificacion,
+      ticket,
+      puedeCorregir,
+      guardando,
+      onCorregir,
+}: ClasificacionIACardProps) 
+{
+  const [editando, setEditando] = useState(false)
+  const [categoria, setCategoria] = useState<CategoriaNombre | ''>('')
+  const [impacto, setImpacto] = useState<Impacto | ''>('')
+  const [urgencia, setUrgencia] = useState<Urgencia | ''>('')
+  const [motivo, setMotivo] = useState('')
+  const requiereRevision = ticket.requiereRevision
+
+  async function guardar(e: FormEvent<HTMLFormElement>) {
+  e.preventDefault()
+
+  if (!categoria || !impacto || !urgencia) return
+
+  const guardado = await onCorregir({
+    categoria,
+    impacto,
+    urgencia,
+    motivo: motivo.trim(),
+  })
+
+  if (guardado) setEditando(false)
+}
+
   return (
     <Card>
       <CardHeader>
@@ -30,12 +82,24 @@ export function ClasificacionIACard({ clasificacion, requiereRevision }: Clasifi
                 </span>
           </CardDescription>
         )}
-        <CardAction>
-          {/* Se habilita cuando exista la edición de la clasificación (tarea de IA). */}
-          <Button variant="outline" size="sm" disabled title="Disponible cuando se integre la IA">
-            Corregir clasificación
-          </Button>
-        </CardAction>
+        {puedeCorregir && !editando && (
+          <CardAction>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={guardando}
+              onClick={() => {
+                setCategoria(ticket.categoria ?? '')
+                setImpacto(ticket.impacto ?? '')
+                setUrgencia(ticket.urgencia ?? '')
+                setMotivo('')
+                setEditando(true)
+              }}
+            >
+              Corregir clasificación
+            </Button>
+          </CardAction>
+        )}
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {!clasificacion ? (
@@ -57,7 +121,109 @@ export function ClasificacionIACard({ clasificacion, requiereRevision }: Clasifi
             <p className="text-xs text-muted-foreground">Modelo: {clasificacion.modelo}</p>
           </>
         )}
+        <section aria-label="Clasificación actual del ticket" className="flex flex-col gap-2 border-t pt-4">
+          <h3 className="text-sm font-medium">Clasificación actual del ticket</h3>
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Dato
+              etiqueta="Categoría"
+              valor={ticket.categoria ? CATEGORIA_ETIQUETA[ticket.categoria] : '—'}
+            />
+            <Dato
+              etiqueta="Impacto"
+              valor={ticket.impacto ? NIVEL[ticket.impacto] : '—'}
+            />
+            <Dato
+              etiqueta="Urgencia"
+              valor={ticket.urgencia ? NIVEL[ticket.urgencia] : '—'}
+            />
+            <Dato etiqueta="Prioridad" valor={ticket.prioridad ?? '—'} />
+          </dl>
+        </section>
+        {editando && (
+          <form className="flex flex-col gap-3 border-t pt-4" onSubmit={guardar}>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="corregir-categoria">Categoría</Label>
+              <NativeSelect
+                id="corregir-categoria"
+                required
+                value={categoria}
+                disabled={guardando}
+                onChange={(e) => setCategoria(e.target.value as CategoriaNombre | '')}
+              >
+                <option value="">Selecciona una categoría</option>
+                {CATEGORIAS.map((valor) => (
+                  <option key={valor} value={valor}>
+                    {CATEGORIA_ETIQUETA[valor]}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="corregir-impacto">Impacto</Label>
+                <NativeSelect
+                  id="corregir-impacto"
+                  required
+                  value={impacto}
+                  disabled={guardando}
+                  onChange={(e) => setImpacto(e.target.value as Impacto | '')}
+                >
+                  <option value="">Selecciona el impacto</option>
+                  {IMPACTOS.map((valor) => (
+                    <option key={valor} value={valor}>{NIVEL[valor]}</option>
+                  ))}
+                </NativeSelect>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="corregir-urgencia">Urgencia</Label>
+                <NativeSelect
+                  id="corregir-urgencia"
+                  required
+                  value={urgencia}
+                  disabled={guardando}
+                  onChange={(e) => setUrgencia(e.target.value as Urgencia | '')}
+                >
+                  <option value="">Selecciona la urgencia</option>
+                  {URGENCIAS.map((valor) => (
+                    <option key={valor} value={valor}>{NIVEL[valor]}</option>
+                  ))}
+                </NativeSelect>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="motivo-correccion">Motivo de la corrección</Label>
+              <Textarea
+                id="motivo-correccion"
+                required
+                minLength={3}
+                maxLength={1000}
+                value={motivo}
+                disabled={guardando}
+                onChange={(e) => setMotivo(e.target.value)}
+                placeholder="Explica por qué la clasificación actual es incorrecta."
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={guardando}
+                onClick={() => setEditando(false)}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={guardando || motivo.trim().length < 3}>
+                Guardar corrección
+              </Button>
+            </div>
+          </form>
+        )}  
       </CardContent>
+
     </Card>
   )
 }
