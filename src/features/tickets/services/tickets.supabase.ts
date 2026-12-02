@@ -8,6 +8,7 @@ import type {
   Ticket,
   TicketDetalle,
   TicketEstado,
+  CorreccionClasificacionInput,
 } from '../types/ticket.types'
 
 // Acceso real a los datos de tickets. Cada consulta pasa por las políticas
@@ -140,6 +141,26 @@ export function crearServicioSupabase(db: SupabaseClient) {
     if (!data || data.length === 0) throw new ErrorDeDatos({ code: '42501' })
   }
 
+  async function corregirClasificacion( id: number, correccion: CorreccionClasificacionInput): Promise<void> 
+  {
+      const categoriaId = await idDeCategoria(correccion.categoria)
+
+      if (categoriaId === null) 
+      {
+        throw new Error('La categoría seleccionada no existe.')
+      }
+
+      const { error } = await db.rpc('corregir_clasificacion', {
+        p_ticket_id: id,
+        p_categoria_id: categoriaId,
+        p_impacto: correccion.impacto,
+        p_urgencia: correccion.urgencia,
+        p_motivo: correccion.motivo.trim(),
+      })
+
+      if (error) throw new ErrorDeDatos(error)
+}
+
   return {
     listarTickets,
     obtenerTicket,
@@ -149,5 +170,6 @@ export function crearServicioSupabase(db: SupabaseClient) {
     agregarComentario,
     tomarTicket,
     eliminarTicket,
+    corregirClasificacion,
   }
 }
