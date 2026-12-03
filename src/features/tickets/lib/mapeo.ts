@@ -11,6 +11,7 @@ import type {
   TicketPrioridad,
   Urgencia,
 } from '../types/ticket.types'
+import { eventosDeBitacora, type FilaBitacora } from './bitacora'
 
 // Traduce las filas de Supabase (snake_case) a los tipos de la interfaz (camelCase).
 
@@ -231,20 +232,28 @@ export function mapearClasificacion(
     }
 }
 
-// Historial del ticket a partir de sus fechas y comentarios. La bitácora
-// completa de cambios llega con la tarea #24.
-export function armarActividad(ticket: Ticket, comentarios: FilaComentario[]): ActividadTicket[] {
-  const actividad: ActividadTicket[] = [
-    {
+// Historial del ticket: la bitácora de auditoría (#24) más los comentarios.
+// Los tickets anteriores a la bitácora, o el modo demo, se arman con las fechas
+// del ticket para no quedar vacíos.
+export function armarActividad(
+  ticket: Ticket,
+  comentarios: FilaComentario[],
+  bitacora: FilaBitacora[] = [],
+): ActividadTicket[] {
+  const actividad = eventosDeBitacora(bitacora)
+  const hay = (tipo: ActividadTicket['tipo']) => actividad.some((a) => a.tipo === tipo)
+
+  if (!hay('creado')) {
+    actividad.push({
       id: `${ticket.id}-creado`,
       ticketId: ticket.id,
       tipo: 'creado',
       autor: ticket.creadoPor?.nombre ?? 'Monitoreo',
       descripcion: 'creó el ticket',
       createdAt: ticket.createdAt,
-    },
-  ]
-  if (ticket.asignadoA && ticket.asignadoEn) {
+    })
+  }
+  if (!hay('asignado') && ticket.asignadoA && ticket.asignadoEn) {
     actividad.push({
       id: `${ticket.id}-asignado`,
       ticketId: ticket.id,
@@ -265,7 +274,7 @@ export function armarActividad(ticket: Ticket, comentarios: FilaComentario[]): A
       createdAt: c.created_at,
     })
   }
-  if (ticket.resueltoEn) {
+  if (!hay('resuelto') && ticket.resueltoEn) {
     actividad.push({
       id: `${ticket.id}-resuelto`,
       ticketId: ticket.id,
