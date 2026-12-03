@@ -56,15 +56,15 @@ select is(
   1::bigint,
   '04 un update sin cambios reales no se registra');
 
--- ================= ESCALAMIENTO (pg_cron) =================
-update public.tickets set sla_vence_en = now() - interval '1 hour' where titulo = 'Bit2';
-select public.revisar_y_escalar_sla();
+-- ================= CAMBIO DEL SISTEMA =================
+-- Sin sesión, como lo haría una tarea programada o una Edge Function.
+update public.tickets set estado = 'escalado', nivel_escalamiento = 1 where titulo = 'Bit2';
 select ok(
   exists (select 1 from public.bitacora
            where ticket_id = (select id from tids where titulo = 'Bit2')
              and cambios -> 'estado' ->> 'despues' = 'escalado'
              and actor_id is null),
-  '05 el escalamiento automático queda registrado a nombre del sistema');
+  '05 un cambio sin sesión queda registrado a nombre del sistema');
 
 -- ================= TÉCNICO =================
 select tests.authenticate_as('bit_tec');
