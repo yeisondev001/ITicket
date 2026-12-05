@@ -9,6 +9,7 @@ import {
 } from '../data/tickets.mock'
 import { ESTADO_ETIQUETA, estaAbierto  } from '../lib/etiquetas'
 import type {
+  ClasificacionIA,
   ActividadTicket,
   CategoriaNombre,
   CorreccionClasificacionInput,
@@ -56,6 +57,12 @@ export async function listarTickets(): Promise<Ticket[]> {
   if (remoto) return remoto.listarTickets()
   await esperar()
   return copiar(db.tickets)
+}
+
+export async function listarClasificaciones(): Promise<ClasificacionIA[]> {
+  if (remoto) return remoto.listarClasificaciones()
+  await esperar()
+  return copiar(db.clasificaciones)
 }
 
 export async function obtenerTicket(id: number): Promise<TicketDetalle | null> {

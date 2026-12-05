@@ -3,6 +3,7 @@ import { ErrorDeDatos } from '@/lib/errores'
 import { COLUMNAS_BITACORA, type FilaBitacora } from '../lib/bitacora'
 import { armarActividad, COLUMNAS_CLASIFICACION_IA, COLUMNAS_TICKET, mapearTicket, mapearClasificacion, type FilaComentario, type FilaTicket, type FilaClasificacionIA } from '../lib/mapeo'
 import type {
+  ClasificacionIA,
   CategoriaNombre,
   NuevoTicketInput,
   PersonaResumen,
@@ -27,6 +28,16 @@ export function crearServicioSupabase(db: SupabaseClient) {
     const { data, error } = await db.from('tickets').select(COLUMNAS_TICKET).order('created_at', { ascending: false })
     if (error) throw new ErrorDeDatos(error)
     return (data as unknown as FilaTicket[]).map(mapearTicket)
+  }
+
+  // Todas las clasificaciones de la IA que el rol puede ver (RLS), para el dashboard.
+  async function listarClasificaciones(): Promise<ClasificacionIA[]> {
+    const { data, error } = await db
+      .from('clasificaciones_ia')
+      .select(COLUMNAS_CLASIFICACION_IA)
+      .order('created_at', { ascending: false })
+    if (error) throw new ErrorDeDatos(error)
+    return (data as unknown as FilaClasificacionIA[]).map(mapearClasificacion)
   }
 
 
@@ -176,6 +187,7 @@ export function crearServicioSupabase(db: SupabaseClient) {
 
   return {
     listarTickets,
+    listarClasificaciones,
     obtenerTicket,
     categoriasDelTecnico,
     crearTicket,

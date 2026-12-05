@@ -8,6 +8,7 @@ import { DetalleTicketPage } from '@/features/tickets/pages/DetalleTicketPage'
 import { NuevoTicketPage } from '@/features/tickets/pages/NuevoTicketPage'
 import { MisTicketsPage } from '@/features/tickets/pages/MisTicketsPage'
 import { TicketsPage } from '@/features/tickets/pages/TicketsPage'
+import { DashboardPage } from '@/features/dashboard/pages/DashboardPage'
 import { TecnicosPage } from '@/features/tecnicos/pages/TecnicosPage'
 import { EnConstruccionPage } from '@/pages/EnConstruccionPage'
 import { NoEncontradoPage } from '@/pages/NoEncontradoPage'
@@ -33,7 +34,7 @@ const router = createBrowserRouter([
           { path: 'tickets/:id', element: <DetalleTicketPage />, handle: titulo('Detalle del ticket') },
           // El técnico ve su panel de trabajo; el usuario, los tickets que reportó.
           { path: 'mis-tickets', element: <MisTicketsPage />, handle: titulo('Mis tickets') },
-          { path: 'dashboard', element: <EnConstruccionPage />, handle: titulo('Dashboard') },
+          { path: 'dashboard', element: <DashboardPage />, handle: titulo('Dashboard') },
           { path: 'reportes', element: <EnConstruccionPage />, handle: titulo('Reportes') },
           { path: 'usuarios', element: <EnConstruccionPage />, handle: titulo('Usuarios') },
           { path: 'tecnicos', element: <TecnicosPage />, handle: titulo('Técnicos y áreas') },
