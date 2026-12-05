@@ -1,8 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
-// Avisa por Telegram cuando un ticket pasa a "escalado". La llama el trigger
-// "enviar-notificacion" de la tabla tickets (servidor a servidor), nunca el
-// navegador.
+// Avisa por Telegram cuando un ticket pasa a "escalado" o sube de nivel. La
+// llama el trigger tickets_avisar_escalamiento (pg_net, servidor a servidor),
+// nunca el navegador. Por eso no pide JWT (config.toml) y se protege con el
+// token interno.
 //
 // Todos los datos sensibles salen de los Secrets de Supabase. Si falta alguno,
 // la función no hace nada: nunca hay valores escritos en el código.
@@ -34,13 +35,16 @@ serve(async (req) => {
   try {
     // Formato de los webhooks de la base de datos: { type, record, old_record }
     const { record, old_record: anterior } = await req.json();
-    const pasoAEscalado = record?.estado === "escalado" && anterior?.estado !== "escalado";
-    if (!pasoAEscalado) return json({ ok: true, mensaje: "Sin cambios que avisar" }, 200);
+    const nivel = Number(record?.nivel_escalamiento ?? 0);
+    const nivelAnterior = Number(anterior?.nivel_escalamiento ?? 0);
+    const escalo = record?.estado === "escalado" && (anterior?.estado !== "escalado" || nivel > nivelAnterior);
+    if (!escalo) return json({ ok: true, mensaje: "Sin cambios que avisar" }, 200);
 
+    const prioridad = record.prioridad ? ` · ${escapar(String(record.prioridad))}` : "";
     const texto =
-      `🚨 <b>Ticket escalado</b>\n\n` +
+      `🚨 <b>Ticket escalado${nivel > 0 ? ` a nivel ${nivel}` : ""}</b>\n\n` +
       `<b>${escapar(String(record.titulo ?? "Sin título"))}</b>\n` +
-      `ID: ${Number(record.id)} · Nivel de escalamiento: ${Number(record.nivel_escalamiento ?? 0)}`;
+      `TCK-${Number(record.id)}${prioridad}`;
 
     const respuesta = await fetch(`https://api.telegram.org/bot${tokenBot}/sendMessage`, {
       method: "POST",
