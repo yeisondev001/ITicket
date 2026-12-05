@@ -44,6 +44,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Antes que nada: que las migraciones nuevas vayan después de las que ya
+      # están en la rama base y que no se edite ninguna ya aplicada. Si no, el
+      # CD las rechaza al desplegar (como pasó con la bitácora en el #88).
+      - name: Revisar migraciones nuevas
+        if: github.event_name == 'pull_request'
+        env:
+          RAMA_BASE: ${{ github.base_ref }}
+        run: bash .github/scripts/verificar-migraciones.sh
+
       - uses: supabase/setup-cli@v1
         with:
           version: 3.0.0
@@ -52,8 +61,42 @@ jobs:
       - name: Base de datos local con las migraciones
         run: supabase db start
 
-      - name: Pruebas de RLS (pgTAP)
+      # RLS, triggers, asignación, bitácora, escalamiento y permisos.
+      - name: Pruebas de la base de datos (pgTAP)
         run: supabase test db
+
+  e2e:
+    name: Pruebas end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Instalar Chromium para Playwright
+        run: npx playwright install --with-deps chromium
+
+      # La app corre en modo demo (sin Supabase): login, tickets, resolución,
+      # dashboard, técnicos y permisos por rol. Ver tests/.
+      - name: Pruebas end-to-end (Playwright)
+        run: npm run test:e2e
+
+      - name: Guardar el reporte si algo falla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-playwright
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
 
   edge-functions:
     name: Edge Functions
