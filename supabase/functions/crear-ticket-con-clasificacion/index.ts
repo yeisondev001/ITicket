@@ -8,6 +8,9 @@ import {
   type ResultadoGemini,
 } from './reintentos_gemini.ts'
 
+import { esAceptada, prioridadFinal, venceSla } from './clasificacion.ts'
+
+
 const CATEGORIAS = ['red', 'hardware', 'software', 'accesos', 'correo', 'seguridad', 'otro'] as const
 const IMPACTOS = ['alto', 'medio', 'bajo'] as const
 const URGENCIAS = ['alta', 'media', 'baja'] as const
