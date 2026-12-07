@@ -4,6 +4,7 @@ import type {
   CategoriaNombre,
   ClasificacionIA,
   PersonaResumen,
+  ServicioDetalle,
   ServicioResumen,
   Ticket,
   TicketPrioridad,
@@ -34,6 +35,70 @@ export const SERVICIOS_MOCK: ServicioResumen[] = [
   { id: 5, nombre: 'Impresoras', esCritico: false },
 ]
 const servicio = (id: number) => SERVICIOS_MOCK.find((s) => s.id === id) ?? null
+
+// Datos completos de cada servicio (tablas servicios y playbooks).
+const DETALLE: Record<number, Omit<ServicioDetalle, 'resumen' | 'playbook'> & { titulo: string; pasos: string[] }> = {
+  1: {
+    descripcion: 'Correo corporativo de todos los empleados.',
+    rtoMinutos: 120,
+    rpoMinutos: 30,
+    titulo: 'Restablecer el correo corporativo',
+    pasos: [
+      'Revisar el estado del proveedor de correo y del DNS (registros MX).',
+      'Confirmar si la falla es de todos los usuarios o de un grupo.',
+      'Reiniciar el conector o el servidor de correo si aplica.',
+      'Avisar a los usuarios por el canal alterno (Telegram o teléfono).',
+      'Verificar el envío y la recepción con una cuenta de prueba.',
+    ],
+  },
+  2: {
+    descripcion: 'Acceso remoto a la red interna para el personal fuera de la oficina.',
+    rtoMinutos: 60,
+    rpoMinutos: 15,
+    titulo: 'Recuperar la VPN corporativa',
+    pasos: [
+      'Comprobar que el concentrador VPN responde.',
+      'Revisar el certificado y la licencia del servicio.',
+      'Reiniciar el servicio VPN en el firewall.',
+      'Probar la conexión con un usuario remoto.',
+    ],
+  },
+  3: {
+    descripcion: 'Cálculo y pago de la nómina de los empleados.',
+    rtoMinutos: 240,
+    rpoMinutos: 60,
+    titulo: 'Recuperar el sistema de nómina',
+    pasos: [
+      'Verificar que el servidor de la aplicación y la base de datos están en línea.',
+      'Revisar los accesos bloqueados y desbloquear las cuentas afectadas.',
+      'Si hay daño en los datos, restaurar el último respaldo válido.',
+      'Validar con Recursos Humanos un cálculo de prueba antes de reabrir el acceso.',
+    ],
+  },
+  4: {
+    descripcion: 'Red inalámbrica de las oficinas.',
+    rtoMinutos: 480,
+    rpoMinutos: 1440,
+    titulo: 'Restablecer el wifi de oficinas',
+    pasos: ['Revisar el controlador y los puntos de acceso.', 'Reiniciar el punto de acceso afectado.'],
+  },
+  5: {
+    descripcion: 'Impresoras compartidas de cada piso.',
+    rtoMinutos: 1440,
+    rpoMinutos: 1440,
+    titulo: 'Recuperar una impresora',
+    pasos: ['Revisar papel, tóner y atascos.', 'Reiniciar la impresora y la cola de impresión.'],
+  },
+}
+
+export const SERVICIOS_DETALLE_MOCK: ServicioDetalle[] = SERVICIOS_MOCK.map((resumen) => {
+  const { titulo, pasos, ...resto } = DETALLE[resumen.id]
+  return {
+    resumen,
+    ...resto,
+    playbook: { id: resumen.id, servicioId: resumen.id, titulo, pasos: pasos.join('\n'), updatedAt: haceMin(60 * 24 * 7) },
+  }
+})
 
 // Equivale a la tabla tecnico_categorias.
 export const CATEGORIAS_POR_TECNICO: Record<string, CategoriaNombre[]> = {
