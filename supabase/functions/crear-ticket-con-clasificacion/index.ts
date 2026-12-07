@@ -6,7 +6,9 @@ const URGENCIAS = ['alta', 'media', 'baja'] as const
 const PRIORIDADES = ['P1', 'P2', 'P3', 'P4'] as const
 const SLA_HORAS = { P1: 1, P2: 4, P3: 24, P4: 72 } as const
 const UMBRAL_CONFIANZA = 0.75
-const MODELO = 'gemini-2.0-flash'
+// gemini-2.0-flash fue retirado por Google (respondía HTTP 404 y todo caía al
+// plan B). Se puede cambiar sin tocar código con el secreto GEMINI_MODELO.
+const MODELO = Deno.env.get('GEMINI_MODELO')?.trim() || 'gemini-3.5-flash-lite'
 const CATEGORIA_RESPALDO = 'otro'
 const PRIORIDAD_RESPALDO = 'P3'
 
