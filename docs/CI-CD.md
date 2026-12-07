@@ -89,11 +89,41 @@ Un ambiente sin secretos termina en verde con un aviso, sin desplegar nada. Para
 
 Mientras falte algo, el workflow termina en verde con un aviso, sin desplegar nada.
 
-### Frontend — pendiente de elegir hosting
+### Frontend — Vercel
 
-Vercel y Netlify despliegan solos desde GitHub, sin workflow propio:
+El frontend se publica en [Vercel](https://vercel.com) (plan Hobby, gratis). Se eligió sobre
+Netlify porque detecta Vite solo, genera una URL de vista previa por cada PR y no pide un
+workflow propio: Vercel escucha el repo directamente.
 
-1. Crear la cuenta e importar el repo `ITicket`.
-2. Rama de producción: `main`.
-3. Activar vistas previas para Pull Requests y para `develop`.
-4. Configurar las variables `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` de cada ambiente.
+| Evento | Qué publica Vercel |
+|---|---|
+| Merge a `main` | Producción |
+| Push a `develop` o PR abierto | Vista previa con URL propia (Vercel la comenta en el PR) |
+
+La configuración del build está en `vercel.json`: `npm ci`, `npm run build` y la carpeta `dist`.
+La regla `rewrites` manda toda ruta a `index.html` para que React Router la resuelva; sin ella,
+recargar `/tickets/42` daría 404.
+
+Variables (Vercel → proyecto → Settings → Environment Variables):
+
+| Variable | Valor |
+|---|---|
+| `VITE_SUPABASE_URL` | URL del proyecto de Supabase |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave publicable (`sb_publishable_...`), no es secreta |
+| `VITE_CUENTAS_PRUEBA` | `si` para mostrar en el login el acceso rápido a las cuentas de prueba (presentación) |
+
+**Acceso rápido para presentar el proyecto.** Con `VITE_CUENTAS_PRUEBA=si`, el login publicado
+muestra un botón por rol (usuario, técnico, supervisor, administrador). La contraseña no llega al
+navegador: la Edge Function `entrar-cuenta-prueba` inicia la sesión con el secret
+`CUENTAS_PRUEBA_CONTRASENA` y solo acepta peticiones desde localhost y los dominios de Vercel del
+proyecto. Para apagarlo sin tocar el código, se cambia en Supabase el secret
+`ACCESO_PRUEBA_HABILITADO` (cualquier valor distinto de `si`); para quitar también los botones, se
+borra `VITE_CUENTAS_PRUEBA` en Vercel y se vuelve a desplegar. En `iticket-produccion` (#43) no se
+activa.
+
+Mientras no exista `iticket-produccion` (#43), producción y vistas previas usan
+`iticket-pruebas`. Al crearlo, se cambian las variables del ambiente *Production* en Vercel y se
+vuelve a desplegar.
+
+Las variables `VITE_*` quedan dentro del JavaScript que se descarga, así que solo pueden llevar
+datos públicos. Nunca la clave `service_role` ni tokens.

@@ -13,8 +13,8 @@ export default defineConfig({
     },
   },
   test: {
-    // Excluye explícitamente la carpeta de Playwright y node_modules
-    exclude: ['tests/**', 'node_modules/**'],
+    // tests/: Playwright. supabase/functions/: pruebas de Deno (deno test).
+    exclude: ['tests/**', 'node_modules/**', 'supabase/functions/**'],
     // Las pruebas unitarias corren siempre en modo demo, aunque exista .env.local.
     env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_PUBLISHABLE_KEY: '' },
   },

@@ -20,28 +20,30 @@ export interface ServicioResumen {
 }
 
 export interface ServicioDetalle {
-    resumen: ServicioResumen
-    descripcion: string | null
-    rtoMinutos: number
-    rpoMinutos: number
-    playbook: Playbook | null
+  resumen: ServicioResumen
+  descripcion: string | null
+  rtoMinutos: number // tiempo máximo para volver a funcionar
+  rpoMinutos: number // pérdida máxima de datos aceptable
+  playbook: Playbook | null
 }
 
-export interface NuevoServicioInput {
-    nombre: string
-    descripcion: string | null
-    esCritico: boolean
-    rtoMinutos: number
-    rpoMinutos: number
-    playbook: Playbook | null
+// Lo que se envía al crear o editar un servicio: siempre lleva su playbook.
+export interface ServicioInput {
+  nombre: string
+  descripcion: string
+  esCritico: boolean
+  rtoMinutos: number
+  rpoMinutos: number
+  playbook: { titulo: string; pasos: string }
 }
 
+// Procedimiento de recuperación del servicio. `pasos` es texto con un paso por línea.
 export interface Playbook {
-    id: number
-    servicioId: number
-    titulo: string | null
-    pasos: string 
-    updatedAt: string
+  id: number
+  servicioId: number
+  titulo: string | null
+  pasos: string
+  updatedAt: string
 }
 
 export interface PersonaResumen {
@@ -100,8 +102,9 @@ export type TipoActividad =
   | 'comentario'
   | 'escalado'
   | 'resuelto'
+  | 'editado'
 
-// Evento del historial del ticket. Más adelante sale de comentarios + bitacora.
+// Evento del historial del ticket: sale de la bitácora y los comentarios.
 export interface ActividadTicket {
   id: string
   ticketId: number

@@ -13,12 +13,15 @@ import { validarLogin, type CredencialesLogin, type ErroresLogin } from '../lib/
 import { useAuth } from '../context/useAuth'
 import { rutaInicialPorRol } from '../lib/rutaInicial'
 
-// Las cuentas de prueba de Supabase solo se muestran en desarrollo: en la
-// versión publicada esa rama se elimina al compilar y no llega al navegador.
+// Las cuentas de prueba de Supabase se muestran al trabajar en local y en la
+// versión publicada compilada con VITE_CUENTAS_PRUEBA=si (para presentar el
+// proyecto). Sin eso, esa rama se elimina al compilar y no llega al navegador.
+// La contraseña nunca está aquí: la pone la Edge Function entrar-cuenta-prueba.
+const ACCESO_PRUEBA = import.meta.env.DEV || import.meta.env.VITE_CUENTAS_PRUEBA === 'si'
 const PRUEBAS = cuentasDePrueba({
   usaSupabase,
-  desarrollo: import.meta.env.DEV,
-  cuentasSupabase: import.meta.env.DEV ? CUENTAS_PRUEBA_SUPABASE : [],
+  accesoPrueba: ACCESO_PRUEBA,
+  cuentasSupabase: ACCESO_PRUEBA ? CUENTAS_PRUEBA_SUPABASE : [],
 })
 
 const PUNTOS = [
@@ -178,10 +181,11 @@ export function LoginPage() {
             </CardContent>
           </Card>
 
-          {/* Ayuda para el equipo: en modo demo, o con Supabase solo al trabajar en local. */}
+          {/* Acceso rápido por rol: en modo demo, en local o en la versión de presentación. */}
           {PRUEBAS.visible && (
-            <details className="rounded-lg border bg-card px-4 py-3 text-sm">
+            <details open className="rounded-lg border bg-card px-4 py-3 text-sm">
               <summary className="cursor-pointer font-medium">Cuentas de prueba</summary>
+              <p className="mt-1 text-xs text-muted-foreground">Entra con un clic para ver el sistema desde cada rol.</p>
               <ul className="mt-2 flex flex-col gap-1.5">
                 {PRUEBAS.cuentas.map((c) => (
                   <li key={c.correo} className="flex items-center justify-between gap-3">
