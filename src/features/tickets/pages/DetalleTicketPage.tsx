@@ -19,8 +19,8 @@ import { SlaIndicator } from '../components/SlaIndicator'
 import { StatusBadge } from '../components/StatusBadge'
 import { useTicket } from '../hooks/useTicket'
 import { CATEGORIA_ETIQUETA, codigoTicket, ESTADO_ETIQUETA, estaAbierto, formatoFecha, ORIGEN_ETIQUETA } from '../lib/etiquetas'
-import { agregarComentario, cambiarEstado, eliminarTicket } from '../services/tickets.service'
-import type { Ticket, TicketEstado } from '../types/ticket.types'
+import { agregarComentario, cambiarEstado, eliminarTicket, corregirClasificacion } from '../services/tickets.service'
+import type { Ticket, TicketEstado, CorreccionClasificacionInput } from '../types/ticket.types'
 
 const ESTADOS_EDITABLES: TicketEstado[] = ['asignado', 'en_progreso', 'escalado', 'resuelto', 'cerrado']
 
@@ -94,6 +94,7 @@ function DetalleTicket({ ticket, detalle, onCambio }: DetalleTicketProps) {
   }
 
   const abierto = estaAbierto(ticket.estado)
+  const puedeCorregirClasificacion = usuario.rol === 'tecnico' && ticket.asignadoA?.id === usuario.id && abierto
 
   return (
     <div className="flex flex-col gap-5">
@@ -253,7 +254,15 @@ function DetalleTicket({ ticket, detalle, onCambio }: DetalleTicketProps) {
             </CardContent>
           </Card>
 
-          <ClasificacionIACard clasificacion={detalle.clasificacion} requiereRevision={ticket.requiereRevision} />
+          <ClasificacionIACard
+              clasificacion={detalle.clasificacion}
+              ticket={ticket}
+              puedeCorregir={puedeCorregirClasificacion}
+              guardando={guardando}
+              onCorregir={(correccion: CorreccionClasificacionInput) =>
+                ejecutar(() => corregirClasificacion(ticket.id, correccion, autor))
+              }
+           />
 
           <Card>
             <CardHeader>

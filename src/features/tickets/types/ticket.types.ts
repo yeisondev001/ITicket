@@ -100,8 +100,9 @@ export type TipoActividad =
   | 'comentario'
   | 'escalado'
   | 'resuelto'
+  | 'editado'
 
-// Evento del historial del ticket. Más adelante sale de comentarios + bitacora.
+// Evento del historial del ticket: sale de la bitácora y los comentarios.
 export interface ActividadTicket {
   id: string
   ticketId: number
@@ -123,4 +124,11 @@ export interface NuevoTicketInput {
   descripcion: string
   servicioId: number | null
   categoria: CategoriaNombre | null
+}
+
+export interface CorreccionClasificacionInput {
+  categoria: CategoriaNombre
+  impacto: Impacto
+  urgencia: Urgencia
+  motivo: string
 }
