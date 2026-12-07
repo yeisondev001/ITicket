@@ -18,7 +18,9 @@ export interface CuentasDePrueba {
 
 interface Entorno {
   usaSupabase: boolean
-  desarrollo: boolean // la app corre con npm run dev
+  // La app corre con npm run dev, o la versión publicada se compiló con
+  // VITE_CUENTAS_PRUEBA=si (para presentar el proyecto).
+  accesoPrueba: boolean
   // Se pasan desde fuera para que, en la versión publicada, ni los correos
   // lleguen al navegador.
   cuentasSupabase?: { correo: string; rol: Rol }[]
@@ -26,10 +28,10 @@ interface Entorno {
 
 // Qué cuentas de prueba se muestran en el login:
 // - modo demo: las cuentas simuladas;
-// - con Supabase, solo en desarrollo: las cuentas del proyecto de pruebas;
-// - con Supabase en la versión publicada: ninguna.
-export function cuentasDePrueba({ usaSupabase, desarrollo, cuentasSupabase = [] }: Entorno): CuentasDePrueba {
+// - con Supabase y acceso de prueba (local o VITE_CUENTAS_PRUEBA=si): las cuentas del proyecto de pruebas;
+// - con Supabase sin acceso de prueba: ninguna.
+export function cuentasDePrueba({ usaSupabase, accesoPrueba, cuentasSupabase = [] }: Entorno): CuentasDePrueba {
   if (!usaSupabase) return { visible: true, cuentas: CUENTAS_DEMO.map(({ correo, rol }) => ({ correo, rol })) }
-  if (!desarrollo) return { visible: false, cuentas: [] }
+  if (!accesoPrueba) return { visible: false, cuentas: [] }
   return { visible: true, cuentas: cuentasSupabase }
 }

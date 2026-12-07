@@ -15,9 +15,17 @@ const CUENTAS_DE_PRUEBA = new Set([
   "admin@iticket.dev",
 ]);
 
-// Solo responde a la app abierta en local.
+// Responde a la app abierta en local y a la publicada en Vercel (producción y
+// vistas previas del proyecto). Lo que de verdad apaga el acceso es
+// ACCESO_PRUEBA_HABILITADO: CORS solo frena a otras páginas web.
+const ORIGENES = [
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
+  /^https:\/\/iticket-gamma\.vercel\.app$/,
+  /^https:\/\/iticket-[a-z0-9-]+-yeisondev001s-projects\.vercel\.app$/,
+];
+
 function cabecerasCors(origen: string | null): Record<string, string> {
-  if (!origen || !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origen)) return {};
+  if (!origen || !ORIGENES.some((patron) => patron.test(origen))) return {};
   return {
     "Access-Control-Allow-Origin": origen,
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
