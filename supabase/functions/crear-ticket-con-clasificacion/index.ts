@@ -1,29 +1,25 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const CATEGORIAS = ['red', 'hardware', 'software', 'accesos', 'correo', 'seguridad', 'otro'] as const
-const IMPACTOS = ['alto', 'medio', 'bajo'] as const
-const URGENCIAS = ['alta', 'media', 'baja'] as const
-const PRIORIDADES = ['P1', 'P2', 'P3', 'P4'] as const
-const SLA_HORAS = { P1: 1, P2: 4, P3: 24, P4: 72 } as const
-const UMBRAL_CONFIANZA = 0.75
+import {
+  CATEGORIA_RESPALDO,
+  CATEGORIAS,
+  type Clasificacion,
+  conReintentos,
+  ErrorGemini,
+  esAceptada,
+  extraerJson,
+  IMPACTOS,
+  prioridadFinal,
+  URGENCIAS,
+  validarClasificacion,
+  venceSla,
+} from './clasificacion.ts'
+
 // gemini-2.0-flash fue retirado por Google (respondía HTTP 404 y todo caía al
 // plan B). Se puede cambiar sin tocar código con el secreto GEMINI_MODELO.
 const MODELO = Deno.env.get('GEMINI_MODELO')?.trim() || 'gemini-3.5-flash-lite'
-const CATEGORIA_RESPALDO = 'otro'
-const PRIORIDAD_RESPALDO = 'P3'
-
-type Categoria = typeof CATEGORIAS[number]
-type Impacto = typeof IMPACTOS[number]
-type Urgencia = typeof URGENCIAS[number]
-type Prioridad = typeof PRIORIDADES[number]
-
-type Clasificacion = {
-  categoria: Categoria | null
-  impacto: Impacto | null
-  urgencia: Urgencia | null
-  confianza: number | null
-  explicacion: string
-}
+// Tiempo máximo de cada intento. Con los reintentos, el peor caso ronda 30 s.
+const TIEMPO_INTENTO_MS = 9000
 
 type Entrada = {
   titulo: string
@@ -43,46 +39,6 @@ function json(body: unknown, status = 200) {
     status,
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   })
-}
-
-function esUnoDe<T extends readonly string[]>(valor: unknown, valores: T): valor is T[number] {
-  return typeof valor === 'string' && valores.includes(valor)
-}
-
-function prioridadDe(impacto: Impacto, urgencia: Urgencia, servicioCritico: boolean): Prioridad {
-  const matriz: Record<Impacto, Record<Urgencia, Prioridad>> = {
-    alto: { alta: 'P1', media: 'P2', baja: 'P3' },
-    medio: { alta: 'P2', media: 'P3', baja: 'P4' },
-    bajo: { alta: 'P3', media: 'P4', baja: 'P4' },
-  }
-  const base = matriz[impacto][urgencia]
-  if (servicioCritico && (base === 'P3' || base === 'P4')) return 'P2'
-  return base
-}
-
-function extraerJson(texto: string): unknown {
-  const limpio = texto.trim().replace(/^```json\s*/i, '').replace(/```$/i, '').trim()
-  return JSON.parse(limpio)
-}
-
-function validarClasificacion(valor: unknown): Clasificacion {
-  if (!valor || typeof valor !== 'object') throw new Error('Gemini no devolvió un objeto')
-  const dato = valor as Record<string, unknown>
-  const confianza = typeof dato.confianza === 'number' ? dato.confianza : null
-  if (confianza !== null && (confianza < 0 || confianza > 1)) throw new Error('Confianza fuera de rango')
-  if (!esUnoDe(dato.categoria, CATEGORIAS) || !esUnoDe(dato.impacto, IMPACTOS) || !esUnoDe(dato.urgencia, URGENCIAS)) {
-    throw new Error('Gemini devolvió valores fuera de los catálogos permitidos')
-  }
-  if (typeof dato.explicacion !== 'string' || dato.explicacion.length === 0 || dato.explicacion.length > 1000) {
-    throw new Error('Explicación inválida')
-  }
-  return {
-    categoria: dato.categoria,
-    impacto: dato.impacto,
-    urgencia: dato.urgencia,
-    confianza,
-    explicacion: dato.explicacion,
-  }
 }
 
 async function clasificarConGemini(entrada: Entrada, servicio: { nombre: string; es_critico: boolean } | null, categoriaManual: string | null): Promise<Clasificacion> {
@@ -105,9 +61,9 @@ Categoría indicada por el usuario: ${categoriaManual ?? 'ninguna'}`
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: { temperature: 0, responseMimeType: 'application/json' },
     }),
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(TIEMPO_INTENTO_MS),
   })
-  if (!respuesta.ok) throw new Error(`Gemini respondió HTTP ${respuesta.status}`)
+  if (!respuesta.ok) throw new ErrorGemini(respuesta.status)
   const cuerpo = await respuesta.json()
   const texto = cuerpo.candidates?.[0]?.content?.parts?.[0]?.text
   if (typeof texto !== 'string') throw new Error('Gemini no devolvió contenido')
@@ -149,14 +105,14 @@ Deno.serve(async (request) => {
     : { data: null, error: null }
   if (errorCategoria || (entrada.categoria_id && !categoriaManual)) return json({ error: 'La categoría no existe' }, 400)
 
-  let clasificacion: Clasificacion | null = null
-  let errorClasificacion: string | null = null
+  // Si Gemini está saturado (429/503) o tarda demasiado, se reintenta; si
+  // aun así falla, el ticket se crea igual con el plan B.
   const inicioClasificacion = Date.now()
-  try {
-    clasificacion = await clasificarConGemini(entrada, servicio, categoriaManual?.nombre ?? null)
-  } catch (error) {
-    errorClasificacion = error instanceof Error ? error.message : 'Error desconocido al clasificar'
-  }
+  const resultado = await conReintentos(() => clasificarConGemini(entrada, servicio, categoriaManual?.nombre ?? null))
+  const clasificacion: Clasificacion | null = resultado.ok ? resultado.valor : null
+  const errorClasificacion = resultado.ok
+    ? null
+    : resultado.error instanceof Error ? resultado.error.message : 'Error desconocido al clasificar'
 
   const categoriaNombre = categoriaManual?.nombre ?? clasificacion?.categoria ?? null
   const { data: categoriaSugerida } = categoriaNombre
@@ -169,15 +125,12 @@ Deno.serve(async (request) => {
     ? await admin.from('categorias').select('id').eq('nombre', CATEGORIA_RESPALDO).maybeSingle()
     : { data: null }
   const categoriaFinalId = categoriaManual?.id ?? categoriaSugerida?.id ?? categoriaRespaldo?.id ?? null
-  const aceptada = Boolean(clasificacion && clasificacion.confianza !== null && clasificacion.confianza >= UMBRAL_CONFIANZA)
+  const aceptada = esAceptada(clasificacion)
   const completa = Boolean(clasificacion?.impacto && clasificacion?.urgencia)
-  // Plan B: sin prioridad de la IA, prioridad media (P3, o P2 si el servicio es
+  // Plan B incluido: sin clasificación aceptada, P3 (o P2 si el servicio es
   // crítico) para que el ticket tenga SLA igual.
-  const prioridad = completa && aceptada
-    ? prioridadDe(clasificacion!.impacto!, clasificacion!.urgencia!, Boolean(servicio?.es_critico))
-    : servicio?.es_critico ? 'P2' : PRIORIDAD_RESPALDO
-  const ahora = new Date()
-  const slaVenceEn = prioridad ? new Date(ahora.getTime() + SLA_HORAS[prioridad] * 60 * 60 * 1000).toISOString() : null
+  const prioridad = prioridadFinal(clasificacion, Boolean(servicio?.es_critico))
+  const slaVenceEn = venceSla(prioridad, new Date())
 
   const { data: ticket, error: errorTicket } = await admin.from('tickets').insert({
     titulo: entrada.titulo.trim(),
@@ -206,7 +159,7 @@ Deno.serve(async (request) => {
     explicacion: clasificacion?.explicacion ?? 'No fue posible clasificar automáticamente.',
     valida: aceptada && completa,
     error: errorClasificacion,
-    intento: 1,
+    intento: resultado.intentos,
     latencia_ms: Date.now() - inicioClasificacion,
   })
   if (errorHistorial) console.error('No se pudo guardar el historial de IA:', errorHistorial)
