@@ -89,11 +89,31 @@ Un ambiente sin secretos termina en verde con un aviso, sin desplegar nada. Para
 
 Mientras falte algo, el workflow termina en verde con un aviso, sin desplegar nada.
 
-### Frontend — pendiente de elegir hosting
+### Frontend — Vercel
 
-Vercel y Netlify despliegan solos desde GitHub, sin workflow propio:
+El frontend se publica en [Vercel](https://vercel.com) (plan Hobby, gratis). Se eligió sobre
+Netlify porque detecta Vite solo, genera una URL de vista previa por cada PR y no pide un
+workflow propio: Vercel escucha el repo directamente.
 
-1. Crear la cuenta e importar el repo `ITicket`.
-2. Rama de producción: `main`.
-3. Activar vistas previas para Pull Requests y para `develop`.
-4. Configurar las variables `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` de cada ambiente.
+| Evento | Qué publica Vercel |
+|---|---|
+| Merge a `main` | Producción |
+| Push a `develop` o PR abierto | Vista previa con URL propia (Vercel la comenta en el PR) |
+
+La configuración del build está en `vercel.json`: `npm ci`, `npm run build` y la carpeta `dist`.
+La regla `rewrites` manda toda ruta a `index.html` para que React Router la resuelva; sin ella,
+recargar `/tickets/42` daría 404.
+
+Variables (Vercel → proyecto → Settings → Environment Variables):
+
+| Variable | Valor |
+|---|---|
+| `VITE_SUPABASE_URL` | URL del proyecto de Supabase |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave publicable (`sb_publishable_...`), no es secreta |
+
+Mientras no exista `iticket-produccion` (#43), producción y vistas previas usan
+`iticket-pruebas`. Al crearlo, se cambian las variables del ambiente *Production* en Vercel y se
+vuelve a desplegar.
+
+Las variables `VITE_*` quedan dentro del JavaScript que se descarga, así que solo pueden llevar
+datos públicos. Nunca la clave `service_role` ni tokens.
