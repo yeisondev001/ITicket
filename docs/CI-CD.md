@@ -110,6 +110,16 @@ Variables (Vercel → proyecto → Settings → Environment Variables):
 |---|---|
 | `VITE_SUPABASE_URL` | URL del proyecto de Supabase |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave publicable (`sb_publishable_...`), no es secreta |
+| `VITE_CUENTAS_PRUEBA` | `si` para mostrar en el login el acceso rápido a las cuentas de prueba (presentación) |
+
+**Acceso rápido para presentar el proyecto.** Con `VITE_CUENTAS_PRUEBA=si`, el login publicado
+muestra un botón por rol (usuario, técnico, supervisor, administrador). La contraseña no llega al
+navegador: la Edge Function `entrar-cuenta-prueba` inicia la sesión con el secret
+`CUENTAS_PRUEBA_CONTRASENA` y solo acepta peticiones desde localhost y los dominios de Vercel del
+proyecto. Para apagarlo sin tocar el código, se cambia en Supabase el secret
+`ACCESO_PRUEBA_HABILITADO` (cualquier valor distinto de `si`); para quitar también los botones, se
+borra `VITE_CUENTAS_PRUEBA` en Vercel y se vuelve a desplegar. En `iticket-produccion` (#43) no se
+activa.
 
 Mientras no exista `iticket-produccion` (#43), producción y vistas previas usan
 `iticket-pruebas`. Al crearlo, se cambian las variables del ambiente *Production* en Vercel y se
