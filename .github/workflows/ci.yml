@@ -120,3 +120,8 @@ jobs:
             exit 0
           fi
           deno check "${funciones[@]}"
+
+      # Pruebas unitarias de las Edge Functions (*.test.ts), sin red ni base
+      # de datos. Por ahora, las reglas de la clasificación con IA (#19).
+      - name: Pruebas unitarias (deno test)
+        run: deno test supabase/functions/
