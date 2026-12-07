@@ -9,8 +9,10 @@ import { Card } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAhora } from '@/hooks/useAhora'
 import { useUsuarioActual } from '@/hooks/useUsuarioActual'
+import { AvisoTicketsNuevos, IndicadorEnVivo } from '../components/EnVivo'
 import { TicketFilters } from '../components/TicketFilters'
 import { TicketTable } from '../components/TicketTable'
+import { useNuevos } from '../hooks/useNuevos'
 import { useTickets } from '../hooks/useTickets'
 import { cumpleFiltros, cumpleVista, FILTROS_INICIALES, ordenarPorSla, type VistaTickets } from '../lib/filtros'
 
@@ -24,7 +26,8 @@ const VISTAS: { id: VistaTickets; etiqueta: string }[] = [
 export function TicketsPage() {
   const usuario = useUsuarioActual()
   const ahora = useAhora()
-  const { tickets, cargando, error, recargar } = useTickets()
+  const { tickets, cargado, cargando, error, recargar, enVivo } = useTickets()
+  const nuevos = useNuevos(tickets, cargado)
   const [vista, setVista] = useState<VistaTickets>('abiertos')
   const [filtros, setFiltros] = useState(FILTROS_INICIALES)
 
@@ -47,7 +50,10 @@ export function TicketsPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Tickets</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight">Tickets</h1>
+            <IndicadorEnVivo estado={enVivo} />
+          </div>
           <p className="mt-1 text-sm text-muted-foreground">
             Todos los incidentes registrados, ordenados por vencimiento del SLA.
           </p>
@@ -57,6 +63,11 @@ export function TicketsPage() {
           Nuevo ticket
         </Link>
       </div>
+
+      <AvisoTicketsNuevos
+        tickets={nuevos}
+        texto={(n) => (n === 1 ? 'Llegó un ticket nuevo' : `Llegaron ${n} tickets nuevos`)}
+      />
 
       <Tabs value={vista} onValueChange={(v) => setVista(v as VistaTickets)}>
         <TabsList variant="line" aria-label="Vistas de tickets" className="flex-wrap">

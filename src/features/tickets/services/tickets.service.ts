@@ -4,7 +4,6 @@ import {
   actividadInicial,
   CATEGORIAS_POR_TECNICO,
   CLASIFICACIONES_MOCK,
-  SERVICIOS_MOCK,
   TICKETS_MOCK,
 } from '../data/tickets.mock'
 import { ESTADO_ETIQUETA, estaAbierto  } from '../lib/etiquetas'
@@ -20,6 +19,8 @@ import type {
   TicketEstado,
 } from '../types/ticket.types'
 import { crearServicioSupabase } from './tickets.supabase'
+import { servicioDemo } from './servicios.service'
+import { avisarCambioDemo } from './tiempoReal'
 
 // Capa de acceso a datos del módulo de tickets.
 // Con Supabase configurado (.env.local), cada función usa la consulta real de
@@ -87,7 +88,7 @@ export async function crearTicket(input: NuevoTicketInput, autor: PersonaResumen
   if (remoto) return remoto.crearTicket(input, autor)
   await esperar()
   const ahora = ahoraIso()
-  const servicio = SERVICIOS_MOCK.find((s) => s.id === input.servicioId) ?? null
+  const servicio = servicioDemo(input.servicioId)
   // La prioridad y el SLA los asigna la clasificación con IA (Sprint 3).
   // Mientras tanto: impacto y urgencia medios, respetando la regla de que un
   // servicio crítico nunca queda por debajo de P2.
@@ -119,6 +120,7 @@ export async function crearTicket(input: NuevoTicketInput, autor: PersonaResumen
   db.tickets.unshift(ticket)
   db.actividad.set(ticket.id, [])
   registrar(ticket.id, { tipo: 'creado', autor: autor.nombre, descripcion: 'creó el ticket' })
+  avisarCambioDemo()
   return copiar(ticket)
 }
 
@@ -148,6 +150,7 @@ export async function cambiarEstado(
   } else {
     registrar(id, { tipo: 'estado', autor: autor.nombre, descripcion: `cambió el estado a ${ESTADO_ETIQUETA[estado]}` })
   }
+  avisarCambioDemo()
   return copiar(ticket)
 }
 
@@ -169,6 +172,7 @@ export async function tomarTicket(id: number, tecnico: PersonaResumen): Promise<
   ticket.estado = 'asignado'
   ticket.updatedAt = ahora
   registrar(id, { tipo: 'asignado', autor: tecnico.nombre, descripcion: 'tomó el ticket' })
+  avisarCambioDemo()
   return copiar(ticket)
 }
 
@@ -179,6 +183,7 @@ export async function eliminarTicket(id: number): Promise<void> {
   db.tickets = db.tickets.filter((t) => t.id !== id)
   db.clasificaciones = db.clasificaciones.filter((c) => c.ticketId !== id)
   db.actividad.delete(id)
+  avisarCambioDemo()
 }
 
 export async function corregirClasificacion( id: number, correccion: CorreccionClasificacionInput, tecnico: PersonaResumen,
@@ -219,4 +224,5 @@ export async function corregirClasificacion( id: number, correccion: CorreccionC
     descripcion: 'corrigió la clasificación',
     comentario: correccion.motivo.trim(),
   })
+  avisarCambioDemo()
 }
