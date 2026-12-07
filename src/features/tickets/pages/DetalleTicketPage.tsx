@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeftIcon, ActivityIcon, Trash2Icon } from 'lucide-react'
+import { ArrowLeftIcon, ActivityIcon, BookOpenCheckIcon, Trash2Icon } from 'lucide-react'
 import { NativeSelect } from '@/components/common/NativeSelect'
 import { EstadoCarga } from '@/components/feedback/EstadoCarga'
 import { EstadoError } from '@/components/feedback/EstadoError'
@@ -14,10 +14,13 @@ import { useAhora } from '@/hooks/useAhora'
 import { useUsuarioActual } from '@/hooks/useUsuarioActual'
 import { ActivityList } from '../components/ActivityList'
 import { ClasificacionIACard } from '../components/ClasificacionIACard'
+import { PlaybookPasos } from '../components/PlaybookPasos'
 import { PriorityBadge } from '../components/PriorityBadge'
 import { SlaIndicator } from '../components/SlaIndicator'
 import { StatusBadge } from '../components/StatusBadge'
+import { useServicio } from '../hooks/useServicios'
 import { useTicket } from '../hooks/useTicket'
+import { formatoMinutos, mostrarPlaybook } from '../lib/servicios'
 import { CATEGORIA_ETIQUETA, codigoTicket, ESTADO_ETIQUETA, estaAbierto, formatoFecha, ORIGEN_ETIQUETA } from '../lib/etiquetas'
 import { agregarComentario, cambiarEstado, eliminarTicket, corregirClasificacion } from '../services/tickets.service'
 import type { Ticket, TicketEstado, CorreccionClasificacionInput } from '../types/ticket.types'
@@ -297,6 +300,8 @@ function DetalleTicket({ ticket, detalle, onCambio }: DetalleTicketProps) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
+          {mostrarPlaybook(ticket) && ticket.servicio && <PlaybookCard servicioId={ticket.servicio.id} />}
+
           <Card>
             <CardHeader>
               <CardTitle>SLA</CardTitle>
@@ -335,6 +340,33 @@ function DetalleTicket({ ticket, detalle, onCambio }: DetalleTicketProps) {
         </div>
       </div>
     </div>
+  )
+}
+
+// Pasos para recuperar el servicio afectado: el técnico los tiene a mano al
+// atender un ticket escalado o de un servicio crítico (#23).
+function PlaybookCard({ servicioId }: { servicioId: number }) {
+  const { servicio, cargando, error } = useServicio(servicioId)
+  if (cargando && !servicio) return null
+  if (error || !servicio?.playbook) return null
+  return (
+    <Card role="region" className="border-amber-500/40" aria-labelledby="playbook-titulo">
+      <CardHeader>
+        <CardTitle id="playbook-titulo" className="flex items-center gap-2">
+          <BookOpenCheckIcon className="size-4 text-amber-600" aria-hidden="true" />
+          Playbook de recuperación
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <div>
+          <p className="font-medium">{servicio.playbook.titulo}</p>
+          <p className="text-xs text-muted-foreground">
+            {servicio.resumen.nombre} · RTO {formatoMinutos(servicio.rtoMinutos)} · RPO {formatoMinutos(servicio.rpoMinutos)}
+          </p>
+        </div>
+        <PlaybookPasos pasos={servicio.playbook.pasos} />
+      </CardContent>
+    </Card>
   )
 }
 
