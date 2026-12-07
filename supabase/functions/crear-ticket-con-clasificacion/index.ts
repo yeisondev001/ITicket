@@ -185,15 +185,12 @@ Deno.serve(async (request) => {
     ? await admin.from('categorias').select('id').eq('nombre', CATEGORIA_RESPALDO).maybeSingle()
     : { data: null }
   const categoriaFinalId = categoriaManual?.id ?? categoriaSugerida?.id ?? categoriaRespaldo?.id ?? null
-  const aceptada = Boolean(clasificacion && clasificacion.confianza !== null && clasificacion.confianza >= UMBRAL_CONFIANZA)
+  const aceptada = esAceptada(clasificacion)
   const completa = Boolean(clasificacion?.impacto && clasificacion?.urgencia)
-  // Plan B: sin prioridad de la IA, prioridad media (P3, o P2 si el servicio es
+  // Plan B incluido: sin clasificación aceptada, P3 (o P2 si el servicio es
   // crítico) para que el ticket tenga SLA igual.
-  const prioridad = completa && aceptada
-    ? prioridadDe(clasificacion!.impacto!, clasificacion!.urgencia!, Boolean(servicio?.es_critico))
-    : servicio?.es_critico ? 'P2' : PRIORIDAD_RESPALDO
-  const ahora = new Date()
-  const slaVenceEn = prioridad ? new Date(ahora.getTime() + SLA_HORAS[prioridad] * 60 * 60 * 1000).toISOString() : null
+  const prioridad = prioridadFinal(clasificacion, Boolean(servicio?.es_critico))
+  const slaVenceEn = venceSla(prioridad, new Date())
 
   const { data: ticket, error: errorTicket } = await admin.from('tickets').insert({
     titulo: entrada.titulo.trim(),

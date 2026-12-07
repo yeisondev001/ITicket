@@ -423,3 +423,8 @@ verify_jwt = false
 # (ACCESO_PRUEBA_HABILITADO y una lista fija de correos).
 [functions.entrar-cuenta-prueba]
 verify_jwt = false
+
+# Aviso de escalamiento: lo llama la base (pg_net), no un usuario. Se protege
+# con el encabezado x-iticket-token (ITICKET_INTERNAL_TOKEN).
+[functions.enviar-notificacion]
+verify_jwt = false

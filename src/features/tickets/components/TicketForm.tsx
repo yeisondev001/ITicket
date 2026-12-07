@@ -4,7 +4,9 @@ import { LoaderCircleIcon } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/common/NativeSelect'
 import { Textarea } from '@/components/ui/textarea'
+import { useServicios } from '../hooks/useServicios'
 import { tieneErrores, TITULO_MAX, validarNuevoTicket, type ErroresTicket } from '../lib/validacion'
 import type { NuevoTicketInput } from '../types/ticket.types'
 
@@ -14,14 +16,16 @@ interface TicketFormProps {
   onSubmit: (input: NuevoTicketInput) => void
 }
 
-// El usuario solo describe el problema. La categoría, el impacto y la urgencia los
-// estima la IA (tarea #18); el servicio afectado llega con el catálogo (tarea #23).
+// El usuario describe el problema y, si lo sabe, elige el servicio afectado del
+// catálogo (#23). La categoría, el impacto y la urgencia los estima la IA (#18);
+// un servicio crítico sube la prioridad a P2 como mínimo.
 const VACIO: NuevoTicketInput = { titulo: '', descripcion: '', servicioId: null, categoria: null }
 
 export function TicketForm({ enviando, error, onSubmit }: TicketFormProps) {
   const [valores, setValores] = useState<NuevoTicketInput>(VACIO)
   const [errores, setErrores] = useState<ErroresTicket>({})
   const [intentado, setIntentado] = useState(false)
+  const { servicios } = useServicios()
 
   const actualizar = (cambios: Partial<NuevoTicketInput>) => {
     const nuevos = { ...valores, ...cambios }
@@ -92,6 +96,28 @@ export function TicketForm({ enviando, error, onSubmit }: TicketFormProps) {
           ) : (
             <span className="text-muted-foreground">Mientras más detalle, mejor se clasifica el ticket.</span>
           )}
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="servicio">Servicio afectado (opcional)</Label>
+        <NativeSelect
+          id="servicio"
+          value={valores.servicioId ?? ''}
+          onChange={(e) => actualizar({ servicioId: e.target.value ? Number(e.target.value) : null })}
+          aria-describedby="servicio-ayuda"
+          className="h-10"
+        >
+          <option value="">No sé / no aplica</option>
+          {servicios.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.nombre}
+              {s.esCritico ? ' (crítico)' : ''}
+            </option>
+          ))}
+        </NativeSelect>
+        <p id="servicio-ayuda" className="text-xs text-muted-foreground">
+          Si el problema afecta un servicio crítico, el ticket se atiende con más prioridad.
         </p>
       </div>
 
