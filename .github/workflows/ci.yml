@@ -65,9 +65,7 @@ jobs:
         with:
           deno-version: v2.x
 
-      # Revisa los tipos de cada Edge Function, como `npm run build` con el
-      # frontend. Con createClient<Database> también detecta columnas y
-      # valores de enum que no existen en la base de datos.
+      # Revisa los tipos de cada Edge Function y de sus módulos locales.
       - name: Revisar tipos (deno check)
         run: |
           shopt -s nullglob
@@ -77,3 +75,6 @@ jobs:
             exit 0
           fi
           deno check "${funciones[@]}"
+
+      - name: Pruebas simuladas de Edge Functions
+        run: deno test supabase/functions/recibir-alerta/handler_test.ts supabase/functions/crear-ticket-con-clasificacion/reintentos_gemini_test.ts

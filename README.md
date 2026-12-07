@@ -125,6 +125,42 @@ Luego inicia el servidor de desarrollo:
 npm run dev
 ```
 
+### Webhook de alertas de monitoreo
+
+`recibir-alerta` recibe exclusivamente alertas de caída. Configura el secreto
+`ITICKET_ALERTA_TOKEN` en los secretos del proyecto Supabase y en el monitor usa
+el encabezado `x-iticket-token` con ese valor. Sustituye el valor de ejemplo por
+un secreto largo y aleatorio antes de configurarlo desde la CLI:
+
+```bash
+supabase secrets set ITICKET_ALERTA_TOKEN="reemplazar-por-un-secreto-aleatorio"
+supabase functions deploy recibir-alerta
+```
+
+El endpoint no requiere JWT de Supabase, pero valida ese secreto antes de
+procesar la solicitud.
+
+El cuerpo JSON requiere `alerta_id` estable, `service_id` numérico del catálogo
+de servicios y `categoria` con el nombre exacto de una categoría. `descripcion`
+es opcional. Ejemplo:
+
+```json
+{
+  "alerta_id": "monitor-evt-1001",
+  "service_id": 7,
+  "categoria": "red",
+  "descripcion": "El endpoint de salud no responde."
+}
+```
+
+La categoría permite que el trigger de asignación automática encuentre un
+técnico. El ticket queda P1 con SLA de una hora; reenvíos con el mismo
+`alerta_id` devuelven el ticket existente. Prueba simulada:
+
+```bash
+deno test supabase/functions/recibir-alerta/handler_test.ts
+```
+
 ### Scripts
 
 | Comando | Descripción |

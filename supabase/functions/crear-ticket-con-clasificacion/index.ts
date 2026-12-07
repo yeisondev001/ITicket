@@ -1,4 +1,12 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  ErrorRespuestaGemini,
+  ErrorReintentosGemini,
+  ejecutarConReintentosGemini,
+  MODELO_GEMINI_PRINCIPAL,
+  type IntentoGemini,
+  type ResultadoGemini,
+} from './reintentos_gemini.ts'
 
 const CATEGORIAS = ['red', 'hardware', 'software', 'accesos', 'correo', 'seguridad', 'otro'] as const
 const IMPACTOS = ['alto', 'medio', 'bajo'] as const
@@ -6,7 +14,6 @@ const URGENCIAS = ['alta', 'media', 'baja'] as const
 const PRIORIDADES = ['P1', 'P2', 'P3', 'P4'] as const
 const SLA_HORAS = { P1: 1, P2: 4, P3: 24, P4: 72 } as const
 const UMBRAL_CONFIANZA = 0.75
-const MODELO = 'gemini-2.0-flash'
 const CATEGORIA_RESPALDO = 'otro'
 const PRIORIDAD_RESPALDO = 'P3'
 
@@ -83,7 +90,7 @@ function validarClasificacion(valor: unknown): Clasificacion {
   }
 }
 
-async function clasificarConGemini(entrada: Entrada, servicio: { nombre: string; es_critico: boolean } | null, categoriaManual: string | null): Promise<Clasificacion> {
+async function clasificarConGemini(entrada: Entrada, servicio: { nombre: string; es_critico: boolean } | null, categoriaManual: string | null): Promise<ResultadoGemini<Clasificacion>> {
   const apiKey = Deno.env.get('GEMINI_API_KEY')
   if (!apiKey) throw new Error('GEMINI_API_KEY no está configurada')
 
@@ -96,20 +103,22 @@ Servicio: ${servicio?.nombre ?? 'No indicado'}
 Servicio crítico: ${servicio?.es_critico ? 'sí' : 'no'}
 Categoría indicada por el usuario: ${categoriaManual ?? 'ninguna'}`
 
-  const respuesta = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELO}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0, responseMimeType: 'application/json' },
-    }),
-    signal: AbortSignal.timeout(12000),
+  return await ejecutarConReintentosGemini(async (modelo) => {
+    const respuesta = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+      }),
+      signal: AbortSignal.timeout(12000),
+    })
+    if (!respuesta.ok) throw new ErrorRespuestaGemini(respuesta.status)
+    const cuerpo = await respuesta.json()
+    const texto = cuerpo.candidates?.[0]?.content?.parts?.[0]?.text
+    if (typeof texto !== 'string') throw new Error('Gemini no devolvió contenido')
+    return validarClasificacion(extraerJson(texto))
   })
-  if (!respuesta.ok) throw new Error(`Gemini respondió HTTP ${respuesta.status}`)
-  const cuerpo = await respuesta.json()
-  const texto = cuerpo.candidates?.[0]?.content?.parts?.[0]?.text
-  if (typeof texto !== 'string') throw new Error('Gemini no devolvió contenido')
-  return validarClasificacion(extraerJson(texto))
 }
 
 Deno.serve(async (request) => {
@@ -149,11 +158,17 @@ Deno.serve(async (request) => {
 
   let clasificacion: Clasificacion | null = null
   let errorClasificacion: string | null = null
-  const inicioClasificacion = Date.now()
+  let intentosClasificacion: IntentoGemini[] = []
   try {
-    clasificacion = await clasificarConGemini(entrada, servicio, categoriaManual?.nombre ?? null)
+    const resultado = await clasificarConGemini(entrada, servicio, categoriaManual?.nombre ?? null)
+    clasificacion = resultado.resultado
+    intentosClasificacion = resultado.intentos
   } catch (error) {
     errorClasificacion = error instanceof Error ? error.message : 'Error desconocido al clasificar'
+    if (error instanceof ErrorReintentosGemini) intentosClasificacion = error.intentos
+    if (intentosClasificacion.length === 0) {
+      intentosClasificacion = [{ modelo: MODELO_GEMINI_PRINCIPAL, error: errorClasificacion, latenciaMs: 0 }]
+    }
   }
 
   const categoriaNombre = categoriaManual?.nombre ?? clasificacion?.categoria ?? null
@@ -193,20 +208,24 @@ Deno.serve(async (request) => {
 
   if (errorTicket || !ticket) return json({ error: errorTicket?.message ?? 'No se pudo crear el ticket' }, 500)
 
-  const { error: errorHistorial } = await admin.from('clasificaciones_ia').insert({
-    ticket_id: ticket.id,
-    modelo: MODELO,
-    categoria_id: categoriaManual?.id ?? categoriaSugerida?.id ?? null,
-    impacto: clasificacion?.impacto ?? null,
-    urgencia: clasificacion?.urgencia ?? null,
-    prioridad: completa && aceptada ? prioridad : null,
-    confianza: clasificacion?.confianza ?? null,
-    explicacion: clasificacion?.explicacion ?? 'No fue posible clasificar automáticamente.',
-    valida: aceptada && completa,
-    error: errorClasificacion,
-    intento: 1,
-    latencia_ms: Date.now() - inicioClasificacion,
+  const registrosHistorial = intentosClasificacion.map((intento, indice) => {
+    const clasificacionExitosa = intento.error === null
+    return {
+      ticket_id: ticket.id,
+      modelo: intento.modelo,
+      categoria_id: clasificacionExitosa ? categoriaManual?.id ?? categoriaSugerida?.id ?? null : null,
+      impacto: clasificacionExitosa ? clasificacion?.impacto ?? null : null,
+      urgencia: clasificacionExitosa ? clasificacion?.urgencia ?? null : null,
+      prioridad: clasificacionExitosa && completa && aceptada ? prioridad : null,
+      confianza: clasificacionExitosa ? clasificacion?.confianza ?? null : null,
+      explicacion: clasificacionExitosa ? clasificacion?.explicacion ?? '' : '',
+      valida: clasificacionExitosa && aceptada && completa,
+      error: intento.error,
+      intento: indice + 1,
+      latencia_ms: intento.latenciaMs,
+    }
   })
+  const { error: errorHistorial } = await admin.from('clasificaciones_ia').insert(registrosHistorial)
   if (errorHistorial) console.error('No se pudo guardar el historial de IA:', errorHistorial)
 
   return json({
