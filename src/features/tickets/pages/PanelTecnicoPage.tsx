@@ -11,8 +11,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAhora } from '@/hooks/useAhora'
 import { useUsuarioActual } from '@/hooks/useUsuarioActual'
 import { PriorityBadge } from '../components/PriorityBadge'
+import { AvisoTicketsNuevos, IndicadorEnVivo } from '../components/EnVivo'
 import { TicketQueueCard } from '../components/TicketQueueCard'
 import { useCategoriasTecnico } from '../hooks/useCategoriasTecnico'
+import { useNuevos } from '../hooks/useNuevos'
 import { useTickets } from '../hooks/useTickets'
 import { CATEGORIA_ETIQUETA, codigoTicket, estaAbierto } from '../lib/etiquetas'
 import { calcularSla, enRiesgo } from '../lib/sla'
@@ -24,8 +26,8 @@ export function PanelTecnicoPage() {
   const usuario = useUsuarioActual()
   const tecnico = { id: usuario.id, nombre: usuario.nombre }
   const ahora = useAhora()
-  const { tickets, cargando, error, recargar } = useTickets()
-  const { categorias } = useCategoriasTecnico(usuario.id)
+  const { tickets, cargado, cargando, error, recargar, enVivo } = useTickets()
+  const { categorias, cargadas } = useCategoriasTecnico(usuario.id)
   const [ocupado, setOcupado] = useState(false)
   const [errorAccion, setErrorAccion] = useState<string | null>(null)
 
@@ -40,6 +42,8 @@ export function PanelTecnicoPage() {
     () => tickets.filter((t) => !t.asignadoA && estaAbierto(t.estado) && t.categoria && categorias.includes(t.categoria)),
     [tickets, categorias],
   )
+  // Lo que acaba de llegar: un ticket asignado a mí o uno libre en mis categorías.
+  const nuevos = useNuevos(useMemo(() => [...cola, ...libres], [cola, libres]), cargado && cargadas)
   const enRiesgoCount = cola.filter((t) => enRiesgo(calcularSla(t, ahora).estado)).length
   const resueltosHoy = tickets.filter(
     (t) => t.asignadoA?.id === usuario.id && t.resueltoEn && new Date(t.resueltoEn).toDateString() === HOY(),
@@ -63,10 +67,18 @@ export function PanelTecnicoPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Tu cola de trabajo</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Tus tickets abiertos, del que vence antes al que vence después.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Tu cola de trabajo</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Tus tickets abiertos, del que vence antes al que vence después.</p>
+        </div>
+        <IndicadorEnVivo estado={enVivo} />
       </div>
+
+      <AvisoTicketsNuevos
+        tickets={nuevos}
+        texto={(n) => (n === 1 ? 'Tienes un ticket nuevo' : `Tienes ${n} tickets nuevos`)}
+      />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard titulo="Asignados a mí" valor={cola.length} icono={ListTodoIcon} />
