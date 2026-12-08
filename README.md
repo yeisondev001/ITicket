@@ -161,6 +161,22 @@ técnico. El ticket queda P1 con SLA de una hora; reenvíos con el mismo
 deno test supabase/functions/recibir-alerta/handler_test.ts
 ```
 
+### Avisos de escalamiento
+
+`enviar-notificacion` avisa por Telegram y por correo (Resend) cuando un ticket
+escala. Cada canal se activa solo si tiene sus secretos en Supabase
+(*Edge Functions → Secrets*):
+
+| Secreto | Uso |
+|---|---|
+| `ITICKET_INTERNAL_TOKEN` | Token que envía la base de datos al llamar la función |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Aviso por Telegram |
+| `RESEND_API_KEY`, `CORREO_SUPERVISOR` | Correo al supervisor; admite varios correos separados por coma |
+| `CORREO_REMITENTE` | Opcional. Por defecto `onboarding@resend.dev`; para enviar a otros destinatarios, Resend pide un dominio verificado |
+
+La base de datos necesita además los secretos de Vault descritos en
+`supabase/migrations/20261205000100_escalamiento_sla.sql`.
+
 ### Scripts
 
 | Comando | Descripción |
