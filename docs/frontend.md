@@ -56,3 +56,6 @@ convierte los campos de `snake_case` (base de datos) a `camelCase` (frontend).
 | `/tickets/nuevo` | Formulario para reportar un incidente |
 | `/tickets/:id` | Detalle del ticket |
 | `/mis-tickets` | Panel del técnico |
+| `/usuarios` | Gestión de usuarios y roles (solo administrador) |
+
+Las pantallas restringidas pasan por `RutaPorRol`, que usa los roles de `config/navegacion.ts`.

@@ -19,7 +19,7 @@ export interface ItemNavegacion {
   ruta: string
   icono: LucideIcon
   seccion: 'principal' | 'inferior'
-  // Roles que ven la opción. La lógica de permisos real llega con el login (Sprint 2).
+  // Roles que ven la opción y pueden abrir su pantalla (ver RutaPorRol).
   roles: Rol[]
 }
 
@@ -37,6 +37,11 @@ export const NAVEGACION: ItemNavegacion[] = [
   { id: 'configuracion', etiqueta: 'Configuración', ruta: '/configuracion', icono: SettingsIcon, seccion: 'inferior', roles: ['administrador'] },
   { id: 'perfil', etiqueta: 'Perfil', ruta: '/perfil', icono: CircleUserIcon, seccion: 'inferior', roles: TODOS },
 ]
+
+// Roles que pueden abrir la pantalla de una opción del menú.
+export function rolesDeRuta(id: string): Rol[] {
+  return NAVEGACION.find((item) => item.id === id)?.roles ?? []
+}
 
 export function navegacionPorRol(rol: Rol, seccion: ItemNavegacion['seccion']): ItemNavegacion[] {
   return NAVEGACION.filter((item) => item.seccion === seccion && item.roles.includes(rol))
