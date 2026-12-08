@@ -87,7 +87,7 @@ select is((select count(*) from net.http_request_queue), (select n + 1 from avis
   '13 al asignar un ticket se encola el aviso al técnico');
 
 select is(
-  (select body ->> 'evento' from net.http_request_queue order by id desc limit 1),
+  (select convert_from(body, 'UTF8')::jsonb ->> 'evento' from net.http_request_queue order by id desc limit 1),
   'ticket_asignado',
   '14 el evento de asignación identifica el aviso al técnico');
 
@@ -97,12 +97,12 @@ select is((select count(*) from net.http_request_queue), (select n + 2 from avis
   '15 al escalar se encola un aviso adicional');
 
 select is(
-  (select body ->> 'evento' from net.http_request_queue order by id desc limit 1),
+  (select convert_from(body, 'UTF8')::jsonb ->> 'evento' from net.http_request_queue order by id desc limit 1),
   'ticket_escalado',
   '16 el escalamiento identifica el tipo de aviso');
 
 select is(
-  (select body -> 'record' ->> 'asignado_a' from net.http_request_queue order by id desc limit 1),
+  (select convert_from(body, 'UTF8')::jsonb -> 'record' ->> 'asignado_a' from net.http_request_queue order by id desc limit 1),
   tests.get_supabase_uid('esc_tec')::text,
   '17 el evento de escalamiento incluye al técnico asignado');
 
