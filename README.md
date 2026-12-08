@@ -56,7 +56,7 @@ resolverse, y deja a los servicios críticos sin un plan claro de recuperación.
 | **Clasificación con IA** | Categoría, impacto, urgencia y explicación, con respuesta validada por un esquema; si la confianza es baja, pasa a revisión manual |
 | **SLA y escalamiento** | Tiempo máximo de atención por prioridad y escalamiento automático al supervisor |
 | **Continuidad de negocio** | Catálogo de servicios críticos con RTO y RPO, playbooks de recuperación y post-mortems |
-| **Notificaciones** | Avisos por Telegram y correo al técnico y al supervisor |
+| **Notificaciones** | Telegram al técnico asignado y a los supervisores cuando el ticket escala |
 | **Dashboard** | Tiempos de respuesta y resolución, cumplimiento de SLA y precisión de la IA |
 | **Auditoría** | Registro automático de cada cambio en una bitácora |
 
@@ -224,6 +224,7 @@ Detalle en [docs/CI-CD.md](docs/CI-CD.md).
 | Documento | Contenido |
 |---|---|
 | [docs/CI-CD.md](docs/CI-CD.md) | Pipeline, ambientes y cómo configurarlos |
+| [docs/NOTIFICACIONES-TELEGRAM.md](docs/NOTIFICACIONES-TELEGRAM.md) | Configuración del bot, destinatarios y flujo de envío |
 | [docs/modelo-de-datos.md](docs/modelo-de-datos.md) | Diagrama entidad-relación de la base de datos |
 | [docs/frontend.md](docs/frontend.md) | Estructura del frontend, flujo de datos y convenciones |
 | [docs/PLAN-DE-PRUEBAS.md](docs/PLAN-DE-PRUEBAS.md) | Plan de pruebas del proyecto |

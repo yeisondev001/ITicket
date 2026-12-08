@@ -150,6 +150,7 @@ erDiagram
 ## Decisiones
 
 - **`perfiles` extiende el login de Supabase.** Supabase Auth guarda correo y contraseña en `auth.users`; los datos propios del sistema (nombre, rol) van en `perfiles`, con el mismo `id`.
+- **Telegram se entrega por perfil.** `perfiles.telegram_chat_id` identifica el chat privado del técnico o supervisor; el token del bot solo existe en secretos de Supabase y la base encola los eventos con `pg_net`.
 - **Lo que propone la IA va aparte de lo final.** Cada intento de clasificación queda en `clasificaciones_ia` (categoría, impacto, urgencia, prioridad, confianza, modelo, si pasó la validación y cuánto tardó). En `tickets` quedan solo los valores finales, que el técnico puede corregir. Comparar ambos mide la precisión de la IA para el Capítulo IV.
 - **Tiempos para los indicadores.** `asignado_en` permite calcular el MTTA (tiempo hasta que alguien toma el ticket) y `resuelto_en` el MTTR (tiempo hasta resolverlo).
 - **Alertas sin duplicados.** El monitoreo reenvía la misma alerta mientras el servicio sigue caído; `alerta_id` es único, así que una alerta repetida no crea otro ticket.

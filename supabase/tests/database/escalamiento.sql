@@ -4,12 +4,19 @@ begin;
 -- el cron y el aviso por pg_net.
 
 create extension if not exists "basejump@supabase_test_helpers";
-select plan(14);
+select plan(18);
 
 select tests.create_supabase_user('esc_user');
-insert into public.perfiles (id, nombre, rol, activo)
-values (tests.get_supabase_uid('esc_user'), 'Esc Usuario', 'usuario', true)
-on conflict (id) do update set rol = excluded.rol, activo = excluded.activo;
+select tests.create_supabase_user('esc_tec');
+select tests.create_supabase_user('esc_sup');
+insert into public.perfiles (id, nombre, rol, activo, telegram_chat_id) values
+  (tests.get_supabase_uid('esc_user'), 'Esc Usuario', 'usuario', true, null),
+  (tests.get_supabase_uid('esc_tec'), 'Esc Técnico', 'tecnico', true, 'chat-esc-tecnico'),
+  (tests.get_supabase_uid('esc_sup'), 'Esc Supervisor', 'supervisor', true, 'chat-esc-supervisor')
+on conflict (id) do update set
+  rol = excluded.rol,
+  activo = excluded.activo,
+  telegram_chat_id = excluded.telegram_chat_id;
 
 -- Sin categoría para que la asignación automática no los toque.
 -- Todos con SLA de 1 hora (sla_vence_en - created_at).
@@ -71,16 +78,38 @@ select is((select count(*) from net.http_request_queue), (select n from avisos_a
 select vault.create_secret('http://localhost:54321/', 'iticket_url_proyecto');
 select vault.create_secret('token-de-prueba', 'iticket_token_interno');
 
-update public.tickets set sla_vence_en = now() - interval '1 minute' where titulo = 'EscVigente';
-select public.escalar_tickets_vencidos();
+update public.tickets
+   set asignado_a = tests.get_supabase_uid('esc_tec'),
+       sla_vence_en = now() - interval '1 minute'
+ where titulo = 'EscVigente';
 
 select is((select count(*) from net.http_request_queue), (select n + 1 from avisos_antes),
-  '13 con los secretos, al escalar se encola un aviso');
+  '13 al asignar un ticket se encola el aviso al técnico');
+
+select is(
+  (select body ->> 'evento' from net.http_request_queue order by id desc limit 1),
+  'ticket_asignado',
+  '14 el evento de asignación identifica el aviso al técnico');
+
+select public.escalar_tickets_vencidos();
+
+select is((select count(*) from net.http_request_queue), (select n + 2 from avisos_antes),
+  '15 al escalar se encola un aviso adicional');
+
+select is(
+  (select body ->> 'evento' from net.http_request_queue order by id desc limit 1),
+  'ticket_escalado',
+  '16 el escalamiento identifica el tipo de aviso');
+
+select is(
+  (select body -> 'record' ->> 'asignado_a' from net.http_request_queue order by id desc limit 1),
+  tests.get_supabase_uid('esc_tec')::text,
+  '17 el evento de escalamiento incluye al técnico asignado');
 
 select is(
   (select url from net.http_request_queue order by id desc limit 1),
   'http://localhost:54321/functions/v1/enviar-notificacion',
-  '14 el aviso va a la Edge Function enviar-notificacion');
+  '18 el aviso va a la Edge Function enviar-notificacion');
 
 select * from finish();
 rollback;
