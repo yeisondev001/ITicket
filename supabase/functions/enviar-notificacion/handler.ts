@@ -1,116 +1,127 @@
-// Avisos de escalamiento (#26 y #27), sin dependencias de Deno para poder
-// probarlos. index.ts lee los Secrets y llama a estas funciones.
+import { crearMensajeNotificacion, type EventoNotificacion } from './mensajes.ts'
 
-export interface TicketEscalado {
-  id: number;
-  titulo: string;
-  prioridad: string;
-  nivel: number;
+interface Destinatario {
+  chatId: string
 }
 
-export interface Configuracion {
-  telegramToken?: string;
-  telegramChatId?: string;
-  resendApiKey?: string;
-  correoSupervisor?: string; // uno o varios separados por coma
-  correoRemitente?: string;
+interface DependenciasNotificaciones {
+  obtenerSecretoInterno: () => string | undefined
+  obtenerTokenBot: () => string | undefined
+  buscarDestinatarios: (evento: EventoNotificacion) => Promise<Destinatario[]>
+  enviarMensaje: (tokenBot: string, chatId: string, texto: string) => Promise<void>
 }
 
-export type ResultadoCanal = "enviado" | "fallido" | "sin_configurar";
+const json = (cuerpo: unknown, status: number) =>
+  new Response(JSON.stringify(cuerpo), {
+	status,
+	headers: { 'Content-Type': 'application/json' },
+  })
 
-const REMITENTE_POR_DEFECTO = "ITicket <onboarding@resend.dev>";
+function compararSecretos(a: string, b: string): boolean {
+  const codificador = new TextEncoder()
+  const bytesA = codificador.encode(a)
+  const bytesB = codificador.encode(b)
+  let diferencia = bytesA.length ^ bytesB.length
+  const longitud = Math.max(bytesA.length, bytesB.length)
 
-// El ticket que acaba de escalar, o null si el cambio no es un escalamiento.
-// Recibe el formato de los webhooks de la base: { record, old_record }.
-export function ticketEscalado(cuerpo: unknown): TicketEscalado | null {
-  const { record, old_record: anterior } = (cuerpo ?? {}) as {
-    record?: Record<string, unknown>;
-    old_record?: Record<string, unknown>;
-  };
-  const nivel = Number(record?.nivel_escalamiento ?? 0);
-  const nivelAnterior = Number(anterior?.nivel_escalamiento ?? 0);
-  if (record?.estado !== "escalado" || (anterior?.estado === "escalado" && nivel <= nivelAnterior)) return null;
-  return {
-    id: Number(record.id),
-    titulo: String(record.titulo ?? "Sin título"),
-    prioridad: record.prioridad ? String(record.prioridad) : "",
-    nivel,
-  };
-}
-
-// El título lo escribe el usuario: se escapa antes de meterlo en HTML.
-const escapar = (texto: string) => texto.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-const encabezado = (t: TicketEscalado) => `Ticket escalado${t.nivel > 0 ? ` a nivel ${t.nivel}` : ""}`;
-
-export function mensajeTelegram(t: TicketEscalado): string {
-  const prioridad = t.prioridad ? ` · ${escapar(t.prioridad)}` : "";
-  return `🚨 <b>${encabezado(t)}</b>\n\n<b>${escapar(t.titulo)}</b>\nTCK-${t.id}${prioridad}`;
-}
-
-// Plantilla del correo al supervisor.
-export function correoEscalamiento(t: TicketEscalado) {
-  const filas: [string, string][] = [
-    ["Ticket", `TCK-${t.id}`],
-    ["Título", t.titulo],
-    ["Prioridad", t.prioridad || "Sin definir"],
-    ["Nivel de escalamiento", String(t.nivel)],
-  ];
-  const cierre = "El ticket no se atendió dentro de su SLA. Revísalo en ITicket.";
-  return {
-    // El asunto va en una sola línea.
-    asunto: `[ITicket] ${encabezado(t)}: TCK-${t.id} ${t.titulo}`.replace(/\s+/g, " ").slice(0, 150),
-    texto: `${encabezado(t)}\n\n${filas.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\n${cierre}`,
-    html:
-      `<div style="font-family:sans-serif;color:#111">` +
-      `<h2 style="color:#b91c1c">${encabezado(t)}</h2>` +
-      `<table cellpadding="6">` +
-      filas.map(([k, v]) => `<tr><td><b>${k}</b></td><td>${escapar(v)}</td></tr>`).join("") +
-      `</table><p>${cierre}</p></div>`,
-  };
-}
-
-async function enviar(pedir: typeof fetch, canal: string, url: string, opciones: RequestInit): Promise<ResultadoCanal> {
-  try {
-    const respuesta = await pedir(url, opciones);
-    if (respuesta.ok) return "enviado";
-    console.error(`${canal} rechazó el aviso (${respuesta.status}): ${await respuesta.text()}`);
-  } catch (error) {
-    // No se registra la excepción completa: la URL de Telegram lleva el token.
-    console.error(`No se pudo conectar con ${canal}: ${error instanceof Error ? error.name : "error"}`);
+  for (let indice = 0; indice < longitud; indice += 1) {
+	diferencia |= (bytesA[indice] ?? 0) ^ (bytesB[indice] ?? 0)
   }
-  return "fallido";
+
+  return diferencia === 0
 }
 
-// Cada canal va por su cuenta: si uno falla o no está configurado, el otro
-// se envía igual.
-export async function avisar(t: TicketEscalado, config: Configuracion, pedir: typeof fetch = fetch) {
-  const telegram = async (): Promise<ResultadoCanal> => {
-    if (!config.telegramToken || !config.telegramChatId) return "sin_configurar";
-    return await enviar(pedir, "Telegram", `https://api.telegram.org/bot${config.telegramToken}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: config.telegramChatId, text: mensajeTelegram(t), parse_mode: "HTML" }),
-    });
-  };
+function esObjeto(valor: unknown): valor is Record<string, unknown> {
+  return typeof valor === 'object' && valor !== null && !Array.isArray(valor)
+}
 
-  const correo = async (): Promise<ResultadoCanal> => {
-    const destinatarios = (config.correoSupervisor ?? "").split(",").map((c) => c.trim()).filter(Boolean);
-    if (!config.resendApiKey || destinatarios.length === 0) return "sin_configurar";
-    const { asunto, texto, html } = correoEscalamiento(t);
-    return await enviar(pedir, "Resend", "https://api.resend.com/emails", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.resendApiKey}` },
-      body: JSON.stringify({
-        from: config.correoRemitente || REMITENTE_POR_DEFECTO,
-        to: destinatarios,
-        subject: asunto,
-        text: texto,
-        html,
-      }),
-    });
-  };
+function validarEvento(valor: unknown): EventoNotificacion | null {
+  if (!esObjeto(valor) || !esObjeto(valor.record)) return null
 
-  const [resultadoTelegram, resultadoCorreo] = await Promise.all([telegram(), correo()]);
-  return { telegram: resultadoTelegram, correo: resultadoCorreo };
+  const record = valor.record
+  if (!Number.isSafeInteger(record.id) || Number(record.id) <= 0 || typeof record.titulo !== 'string') return null
+
+  const ticket = {
+	id: Number(record.id),
+	titulo: record.titulo,
+	prioridad: typeof record.prioridad === 'string' ? record.prioridad : null,
+	nivel_escalamiento: Number.isSafeInteger(record.nivel_escalamiento)
+	  ? Number(record.nivel_escalamiento)
+	  : 0,
+  }
+
+  if (valor.evento === 'ticket_asignado') {
+    if (typeof record.asignado_a !== 'string' || record.asignado_a.length === 0) return null
+    return { evento: valor.evento, record: { ...ticket, asignado_a: record.asignado_a } }
+  }
+
+  if (valor.evento !== 'ticket_escalado' || !esObjeto(valor.old_record)) return null
+
+  return {
+	evento: valor.evento,
+	record: { ...ticket, asignado_a: typeof record.asignado_a === 'string' ? record.asignado_a : null },
+	old_record: {
+	  estado: typeof valor.old_record.estado === 'string' ? valor.old_record.estado : null,
+	  nivel_escalamiento: Number.isSafeInteger(valor.old_record.nivel_escalamiento)
+		? Number(valor.old_record.nivel_escalamiento)
+		: 0,
+	},
+  }
+}
+
+function esEscalamientoNuevo(evento: EventoNotificacion): boolean {
+  if (evento.evento !== 'ticket_escalado') return true
+  return evento.old_record.estado !== 'escalado' ||
+	(evento.record.nivel_escalamiento ?? 0) > (evento.old_record.nivel_escalamiento ?? 0)
+}
+
+export function crearHandlerNotificaciones(dependencias: DependenciasNotificaciones) {
+  return async (request: Request): Promise<Response> => {
+	if (request.method !== 'POST') return json({ error: 'Método no permitido' }, 405)
+
+	const secreto = dependencias.obtenerSecretoInterno()
+	if (!secreto) return json({ error: 'La función no está configurada' }, 500)
+	if (!compararSecretos(request.headers.get('x-iticket-token') ?? '', secreto)) {
+	  return json({ error: 'No autorizado' }, 401)
+	}
+
+	let cuerpo: unknown
+	try {
+	  cuerpo = await request.json()
+	} catch {
+	  return json({ error: 'JSON inválido' }, 400)
+	}
+
+	const evento = validarEvento(cuerpo)
+	if (!evento) return json({ error: 'Evento de notificación inválido' }, 400)
+	if (!esEscalamientoNuevo(evento)) return json({ ok: true, enviados: 0, omitidos: true }, 200)
+
+	const tokenBot = dependencias.obtenerTokenBot()
+	if (!tokenBot) return json({ error: 'Falta TELEGRAM_BOT_TOKEN en los secretos de Supabase' }, 500)
+
+	try {
+	  const destinatarios = await dependencias.buscarDestinatarios(evento)
+	  const unicos = [...new Set(destinatarios.map((destinatario) => destinatario.chatId).filter(Boolean))]
+	  if (unicos.length === 0) {
+		console.warn('enviar-notificacion: no hay destinatarios con chat de Telegram configurado')
+		return json({ ok: true, enviados: 0, omitidos: true }, 200)
+	  }
+
+	  const resultados = await Promise.allSettled(
+		unicos.map((chatId) => dependencias.enviarMensaje(tokenBot, chatId, crearMensajeNotificacion(evento))),
+	  )
+	  const enviados = resultados.filter((resultado) => resultado.status === 'fulfilled').length
+	  const fallidos = resultados.length - enviados
+
+	  if (fallidos > 0) {
+		console.error(`enviar-notificacion: falló el envío a ${fallidos} de ${resultados.length} chats`)
+		return json({ error: 'No se pudieron enviar todos los avisos', enviados, fallidos }, 502)
+	  }
+
+	  return json({ ok: true, enviados }, 200)
+	} catch (error) {
+	  console.error('enviar-notificacion: error procesando el evento', error)
+	  return json({ error: 'No se pudo procesar la notificación' }, 500)
+	}
+  }
 }

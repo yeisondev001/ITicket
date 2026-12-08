@@ -1,46 +1,62 @@
-import { avisar, ticketEscalado } from "./handler.ts";
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
+import { crearHandlerNotificaciones } from './handler.ts'
+import type { EventoNotificacion } from './mensajes.ts'
+import { enviarMensajeTelegram } from './telegram.ts'
 
-// Avisa por Telegram y por correo cuando un ticket pasa a "escalado" o sube de
-// nivel. La llama el trigger tickets_avisar_escalamiento (pg_net, servidor a
-// servidor), nunca el navegador. Por eso no pide JWT (config.toml) y se protege
-// con el token interno.
-//
-// Todos los datos sensibles salen de los Secrets de Supabase; nunca hay valores
-// escritos en el código. Cada canal se activa solo si tiene sus Secrets.
-//   ITICKET_INTERNAL_TOKEN  token que debe venir en el encabezado x-iticket-token
-//   TELEGRAM_BOT_TOKEN      token del bot (de @BotFather)
-//   TELEGRAM_CHAT_ID        chat donde se publica el aviso
-//   RESEND_API_KEY          clave de Resend
-//   CORREO_SUPERVISOR       destinatarios del correo, separados por coma
-//   CORREO_REMITENTE        opcional; por defecto onboarding@resend.dev
+async function buscarDestinatarios(evento: EventoNotificacion): Promise<{ chatId: string }[]> {
+  const url = Deno.env.get('SUPABASE_URL')
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  if (!url || !serviceRoleKey) throw new Error('Configuración de Supabase incompleta')
 
-const json = (cuerpo: unknown, status: number) =>
-  new Response(JSON.stringify(cuerpo), { status, headers: { "Content-Type": "application/json" } });
+  const admin = createClient(url, serviceRoleKey)
+  const destinatarios: { chatId: string }[] = []
 
-Deno.serve(async (req) => {
-  if (req.method !== "POST") return json({ error: "Método no permitido" }, 405);
-
-  const tokenInterno = Deno.env.get("ITICKET_INTERNAL_TOKEN");
-  if (!tokenInterno || req.headers.get("x-iticket-token") !== tokenInterno) {
-    return json({ error: "No autorizado" }, 401);
+  if (evento.evento === 'ticket_asignado') {
+    const { data, error } = await admin
+      .from('perfiles')
+      .select('telegram_chat_id')
+      .eq('id', evento.record.asignado_a)
+      .eq('rol', 'tecnico')
+      .eq('activo', true)
+      .maybeSingle()
+    if (error) throw new Error('No se pudo consultar el chat del técnico asignado')
+    if (data?.telegram_chat_id) destinatarios.push({ chatId: data.telegram_chat_id })
+    return destinatarios
   }
 
-  try {
-    const ticket = ticketEscalado(await req.json());
-    if (!ticket) return json({ ok: true, mensaje: "Sin cambios que avisar" }, 200);
+  const { data: supervisores, error: errorSupervisores } = await admin
+    .from('perfiles')
+    .select('telegram_chat_id')
+    .eq('rol', 'supervisor')
+    .eq('activo', true)
+    .not('telegram_chat_id', 'is', null)
+  if (errorSupervisores) throw new Error('No se pudieron consultar los chats de supervisores')
+  destinatarios.push(...supervisores.flatMap((perfil) =>
+    perfil.telegram_chat_id ? [{ chatId: perfil.telegram_chat_id }] : []
+  ))
 
-    const canales = await avisar(ticket, {
-      telegramToken: Deno.env.get("TELEGRAM_BOT_TOKEN"),
-      telegramChatId: Deno.env.get("TELEGRAM_CHAT_ID"),
-      resendApiKey: Deno.env.get("RESEND_API_KEY"),
-      correoSupervisor: Deno.env.get("CORREO_SUPERVISOR"),
-      correoRemitente: Deno.env.get("CORREO_REMITENTE"),
-    });
-    const resultados = Object.values(canales);
-    if (resultados.includes("enviado")) return json({ ok: true, canales }, 200);
-    if (resultados.includes("fallido")) return json({ error: "No se pudo enviar el aviso", canales }, 502);
-    return json({ error: "Faltan los secretos de Telegram o de Resend en Supabase", canales }, 500);
-  } catch (err) {
-    return json({ error: err instanceof Error ? err.message : "Error interno" }, 500);
+  const tecnicoId = evento.record.asignado_a
+  if (tecnicoId) {
+    const { data: tecnico, error: errorTecnico } = await admin
+      .from('perfiles')
+      .select('telegram_chat_id')
+      .eq('id', tecnicoId)
+      .eq('rol', 'tecnico')
+      .eq('activo', true)
+      .maybeSingle()
+    if (errorTecnico) throw new Error('No se pudo consultar el chat del técnico asignado')
+    if (tecnico?.telegram_chat_id) destinatarios.push({ chatId: tecnico.telegram_chat_id })
   }
-});
+
+  return destinatarios
+}
+
+const handler = crearHandlerNotificaciones({
+  obtenerSecretoInterno: () => Deno.env.get('ITICKET_INTERNAL_TOKEN'),
+  obtenerTokenBot: () => Deno.env.get('TELEGRAM_BOT_TOKEN'),
+  buscarDestinatarios,
+  enviarMensaje: enviarMensajeTelegram,
+})
+
+serve(handler)
