@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
+import { enviarCorreoEscalamiento } from './correo.ts'
 import { crearHandlerNotificaciones } from './handler.ts'
 import type { EventoNotificacion } from './mensajes.ts'
 import { enviarMensajeTelegram } from './telegram.ts'
@@ -57,6 +58,12 @@ const handler = crearHandlerNotificaciones({
   obtenerTokenBot: () => Deno.env.get('TELEGRAM_BOT_TOKEN'),
   buscarDestinatarios,
   enviarMensaje: enviarMensajeTelegram,
+  enviarCorreo: (ticket) =>
+    enviarCorreoEscalamiento(ticket, {
+      resendApiKey: Deno.env.get('RESEND_API_KEY'),
+      correoSupervisor: Deno.env.get('CORREO_SUPERVISOR'),
+      correoRemitente: Deno.env.get('CORREO_REMITENTE'),
+    }),
 })
 
 serve(handler)

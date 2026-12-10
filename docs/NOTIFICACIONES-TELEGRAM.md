@@ -48,3 +48,9 @@ Comprueba que el perfil esté activo y que el rol sea `tecnico` o `supervisor`. 
 - **Escalamiento o aumento de nivel:** todos los supervisores activos con chat configurado y el técnico activo asignado, si lo tiene. Si el mismo chat aparece más de una vez, se envía un único mensaje.
 - Perfiles sin chat configurado se omiten; la respuesta y los logs de la Edge Function indican si no hubo destinatarios.
 - Si algún envío falla, la función registra el resultado y responde con error para facilitar el diagnóstico. El cambio del ticket y el envío HTTP son asíncronos e independientes.
+
+## Correo al supervisor
+
+Al escalar un ticket, la misma función envía además un correo por Resend (`correo.ts`), independiente de Telegram: si un canal falla o no está configurado, el otro se envía igual. Las asignaciones no envían correo.
+
+Secretos en Supabase: `RESEND_API_KEY` y `CORREO_SUPERVISOR` (varios correos separados por coma). `CORREO_REMITENTE` es opcional; por defecto es `onboarding@resend.dev`.

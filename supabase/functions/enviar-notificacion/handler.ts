@@ -1,4 +1,5 @@
-import { crearMensajeNotificacion, type EventoNotificacion } from './mensajes.ts'
+import type { ResultadoCorreo } from './correo.ts'
+import { crearMensajeNotificacion, type EventoNotificacion, type TicketMensaje } from './mensajes.ts'
 
 interface Destinatario {
   chatId: string
@@ -9,6 +10,8 @@ interface DependenciasNotificaciones {
   obtenerTokenBot: () => string | undefined
   buscarDestinatarios: (evento: EventoNotificacion) => Promise<Destinatario[]>
   enviarMensaje: (tokenBot: string, chatId: string, texto: string) => Promise<void>
+  // Correo al supervisor; solo se usa en los escalamientos.
+  enviarCorreo?: (ticket: TicketMensaje) => Promise<ResultadoCorreo>
 }
 
 const json = (cuerpo: unknown, status: number) =>
@@ -75,6 +78,39 @@ function esEscalamientoNuevo(evento: EventoNotificacion): boolean {
 	(evento.record.nivel_escalamiento ?? 0) > (evento.old_record.nivel_escalamiento ?? 0)
 }
 
+async function avisarPorTelegram(
+  dependencias: DependenciasNotificaciones,
+  evento: EventoNotificacion,
+): Promise<Response> {
+  const tokenBot = dependencias.obtenerTokenBot()
+  if (!tokenBot) return json({ error: 'Falta TELEGRAM_BOT_TOKEN en los secretos de Supabase' }, 500)
+
+  try {
+    const destinatarios = await dependencias.buscarDestinatarios(evento)
+    const unicos = [...new Set(destinatarios.map((destinatario) => destinatario.chatId).filter(Boolean))]
+    if (unicos.length === 0) {
+      console.warn('enviar-notificacion: no hay destinatarios con chat de Telegram configurado')
+      return json({ ok: true, enviados: 0, omitidos: true }, 200)
+    }
+
+    const resultados = await Promise.allSettled(
+      unicos.map((chatId) => dependencias.enviarMensaje(tokenBot, chatId, crearMensajeNotificacion(evento))),
+    )
+    const enviados = resultados.filter((resultado) => resultado.status === 'fulfilled').length
+    const fallidos = resultados.length - enviados
+
+    if (fallidos > 0) {
+      console.error(`enviar-notificacion: falló el envío a ${fallidos} de ${resultados.length} chats`)
+      return json({ error: 'No se pudieron enviar todos los avisos', enviados, fallidos }, 502)
+    }
+
+    return json({ ok: true, enviados }, 200)
+  } catch (error) {
+    console.error('enviar-notificacion: error procesando el evento', error)
+    return json({ error: 'No se pudo procesar la notificación' }, 500)
+  }
+}
+
 export function crearHandlerNotificaciones(dependencias: DependenciasNotificaciones) {
   return async (request: Request): Promise<Response> => {
 	if (request.method !== 'POST') return json({ error: 'Método no permitido' }, 405)
@@ -96,32 +132,16 @@ export function crearHandlerNotificaciones(dependencias: DependenciasNotificacio
 	if (!evento) return json({ error: 'Evento de notificación inválido' }, 400)
 	if (!esEscalamientoNuevo(evento)) return json({ ok: true, enviados: 0, omitidos: true }, 200)
 
-	const tokenBot = dependencias.obtenerTokenBot()
-	if (!tokenBot) return json({ error: 'Falta TELEGRAM_BOT_TOKEN en los secretos de Supabase' }, 500)
+    const correoPendiente = evento.evento === 'ticket_escalado'
+      ? dependencias.enviarCorreo?.(evento.record)
+      : undefined
+    const [telegram, correo] = await Promise.all([avisarPorTelegram(dependencias, evento), correoPendiente])
+    if (!correo || correo === 'sin_configurar') return telegram
 
-	try {
-	  const destinatarios = await dependencias.buscarDestinatarios(evento)
-	  const unicos = [...new Set(destinatarios.map((destinatario) => destinatario.chatId).filter(Boolean))]
-	  if (unicos.length === 0) {
-		console.warn('enviar-notificacion: no hay destinatarios con chat de Telegram configurado')
-		return json({ ok: true, enviados: 0, omitidos: true }, 200)
-	  }
-
-	  const resultados = await Promise.allSettled(
-		unicos.map((chatId) => dependencias.enviarMensaje(tokenBot, chatId, crearMensajeNotificacion(evento))),
-	  )
-	  const enviados = resultados.filter((resultado) => resultado.status === 'fulfilled').length
-	  const fallidos = resultados.length - enviados
-
-	  if (fallidos > 0) {
-		console.error(`enviar-notificacion: falló el envío a ${fallidos} de ${resultados.length} chats`)
-		return json({ error: 'No se pudieron enviar todos los avisos', enviados, fallidos }, 502)
-	  }
-
-	  return json({ ok: true, enviados }, 200)
-	} catch (error) {
-	  console.error('enviar-notificacion: error procesando el evento', error)
-	  return json({ error: 'No se pudo procesar la notificación' }, 500)
-	}
+    // Con correo: falla si el correo falla; sin bot de Telegram basta con que el correo salga.
+    let status = telegram.status
+    if (correo === 'fallido') status = 502
+    else if (!dependencias.obtenerTokenBot()) status = 200
+    return json({ ...(await telegram.json()), correo }, status)
   }
 }
