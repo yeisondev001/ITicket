@@ -4,6 +4,8 @@ name: CI
 on:
   pull_request:
     branches: [main, develop]
+    # labeled/unlabeled: para que la etiqueta borra-pruebas vuelva a correr el CI.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main, develop]
 
@@ -15,6 +17,20 @@ permissions:
   contents: read
 
 jobs:
+  # Un PR que quita código y también sus pruebas pasaría en verde (#107).
+  pruebas-borradas:
+    name: Pruebas borradas
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Revisar que no se borren pruebas
+        env:
+          RAMA_BASE: ${{ github.base_ref }}
+          PERMITIDO: ${{ contains(github.event.pull_request.labels.*.name, 'borra-pruebas') }}
+        run: bash .github/scripts/verificar-pruebas.sh
+
   verificar:
     name: Lint, build y pruebas
     runs-on: ubuntu-latest
